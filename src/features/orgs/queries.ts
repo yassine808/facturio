@@ -40,6 +40,19 @@ const invitationRow = z.object({
 });
 export type InvitationRow = z.infer<typeof invitationRow>;
 
+const auditRow = z.object({
+  id: z.uuid(),
+  action: z.string(),
+  target_type: z.string().nullable(),
+  metadata: z.record(z.string(), z.unknown()),
+  created_at: z.string(),
+  // Left join: the actor may have left the org (RLS then hides their
+  // profile) or the row may come from the signup trigger — both render as
+  // "system" in the viewer instead of dropping the event.
+  profiles: z.object({ display_name: z.string().nullable() }).nullable(),
+});
+export type AuditRow = z.infer<typeof auditRow>;
+
 /** Every organization the caller belongs to, oldest first (stable switcher). */
 export async function listOrgsForUser(supabase: SupabaseServer): Promise<OrgRow[]> {
   const { data, error } = await supabase
@@ -103,4 +116,26 @@ export async function listInvitations(
     .order("created_at");
   if (error) throw new Error(`listInvitations: ${error.message}`);
   return z.array(invitationRow).parse(data);
+}
+
+/**
+ * The org's audit trail, newest first. RLS limits rows to members; the
+ * page narrows further to owner/admin (app rule on top of the boundary,
+ * same layering as every other gate in the app).
+ */
+export async function listAuditLogs(
+  supabase: SupabaseServer,
+  orgId: string,
+  limit = 50,
+): Promise<AuditRow[]> {
+  const { data, error } = await supabase
+    .from("audit_logs")
+    .select(
+      "id, action, target_type, metadata, created_at, profiles:actor_id ( display_name )",
+    )
+    .eq("org_id", orgId)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw new Error(`listAuditLogs: ${error.message}`);
+  return z.array(auditRow).parse(data);
 }

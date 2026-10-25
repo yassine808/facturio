@@ -157,6 +157,20 @@ export default async function OrgHomePage({
           Billing
         </Link>
         <Link
+          href={`/app/${org.slug}/settings/usage`}
+          className="rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+        >
+          Usage
+        </Link>
+        {(role === "owner" || role === "admin") && (
+          <Link
+            href={`/app/${org.slug}/settings/audit`}
+            className="rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Audit trail
+          </Link>
+        )}
+        <Link
           href="/app/new"
           className="rounded-md border border-zinc-300 px-4 py-2 text-sm hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
         >
