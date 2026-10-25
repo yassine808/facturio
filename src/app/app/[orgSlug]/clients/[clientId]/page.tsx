@@ -9,9 +9,9 @@ import { createClient } from "@/lib/supabase/server";
 /** Edit + archive/restore for one client. */
 export default async function EditClientPage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string; clientId: string }>;
-}) {
+}>) {
   const { orgSlug, clientId } = await params;
   const supabase = await createClient();
   const {

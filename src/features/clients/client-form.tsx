@@ -18,13 +18,13 @@ export function ClientForm({
   orgSlug,
   initial,
   submitLabel,
-}: {
+}: Readonly<{
   action: Action;
   orgId: string;
   orgSlug: string;
   initial?: ClientRow;
   submitLabel: string;
-}) {
+}>) {
   return (
     <ActionForm action={action} submitLabel={submitLabel}>
       <input type="hidden" name="orgId" value={orgId} />
@@ -79,10 +79,10 @@ export function ClientForm({
 export function ArchiveClientControl({
   orgSlug,
   client,
-}: {
+}: Readonly<{
   orgSlug: string;
   client: ClientRow;
-}) {
+}>) {
   const archived = client.archived_at !== null;
   const style = archived
     ? button

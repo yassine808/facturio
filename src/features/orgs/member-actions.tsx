@@ -24,7 +24,7 @@ export function MemberRowActions({
   canChangeRole,
   canGrantOwner,
   canRemove,
-}: {
+}: Readonly<{
   orgId: string;
   membershipId: string;
   role: OrgRole;
@@ -32,7 +32,7 @@ export function MemberRowActions({
   canChangeRole: boolean;
   canGrantOwner: boolean;
   canRemove: boolean;
-}) {
+}>) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       {canChangeRole && (
@@ -68,7 +68,10 @@ export function MemberRowActions({
   );
 }
 
-export function RevokeInviteButton({ orgId, invitationId }: { orgId: string; invitationId: string }) {
+export function RevokeInviteButton({
+  orgId,
+  invitationId,
+}: Readonly<{ orgId: string; invitationId: string }>) {
   return (
     <ActionForm
       action={revokeInvitation}

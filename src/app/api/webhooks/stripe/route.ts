@@ -21,22 +21,24 @@ import { createServiceRoleClient } from "@/lib/supabase/service-role";
 
 export const runtime = "nodejs";
 
+type UpdateResult = {
+  data: { org_id: string }[] | null;
+  error: { message: string } | null;
+};
+
+/** Runs one update, reports whether a row matched, surfaces DB errors. */
+async function applyAndReport(
+  context: string,
+  execute: () => PromiseLike<UpdateResult>,
+): Promise<boolean> {
+  const { data, error } = await execute();
+  if (error) throw new Error(`${context}: ${error.message}`);
+  return (data?.length ?? 0) > 0;
+}
+
 /** Real writer behind the webhook's unit-testable interface. */
 function dbWriter(): WebhookWriter {
   const db = createServiceRoleClient();
-
-  /** Runs one update, reports whether a row matched, surfaces DB errors. */
-  async function applyAndReport(
-    context: string,
-    execute: () => PromiseLike<{
-      data: { org_id: string }[] | null;
-      error: { message: string } | null;
-    }>,
-  ): Promise<boolean> {
-    const { data, error } = await execute();
-    if (error) throw new Error(`${context}: ${error.message}`);
-    return (data?.length ?? 0) > 0;
-  }
 
   return {
     // checkout.session.completed — org known from the session metadata.

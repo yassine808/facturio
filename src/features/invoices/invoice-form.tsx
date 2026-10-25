@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ActionForm, type FormState } from "@/components/action-form";
 import { input } from "@/features/auth/form-styles";
-import { CURRENCIES, type Currency, formatMinor } from "./money";
+import { CURRENCIES, type Currency, minorToDecimalString } from "./money";
 import type { InvoiceDetail, InvoiceItemRow } from "./queries";
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
@@ -37,7 +37,7 @@ export function InvoiceForm({
   initial,
   items,
   submitLabel,
-}: {
+}: Readonly<{
   action: Action;
   orgId: string;
   orgSlug: string;
@@ -45,14 +45,16 @@ export function InvoiceForm({
   initial?: InvoiceDetail;
   items?: InvoiceItemRow[];
   submitLabel: string;
-}) {
+}>) {
   const [lines, setLines] = useState<DraftLine[]>(() =>
     initial && items && items.length > 0
       ? items.map((item) => ({
           itemId: item.id,
           description: item.description,
           quantity: String(item.quantity),
-          price: formatMinor(item.unit_price_minor, initial.currency as Currency),
+          // Bare decimal (no ISO code): this value is submitted back through
+          // parseMinor on the next save, which rejects a "125.50 EUR" shape.
+          price: minorToDecimalString(item.unit_price_minor, initial.currency as Currency),
         }))
       : [{ itemId: null, description: "", quantity: "1", price: "" }],
   );

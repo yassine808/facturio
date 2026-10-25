@@ -1,4 +1,4 @@
-import { randomBytes } from "crypto";
+import { randomBytes } from "node:crypto";
 
 /**
  * URL-safe slug base from an organization name. Deliberately lossy: anything
@@ -6,12 +6,15 @@ import { randomBytes } from "crypto";
  * which is fine because the slug is a URL handle, not a display name.
  */
 export function slugifyBase(name: string): string {
+  // Collapsing every non-alphanumeric run means at most one leading and one
+  // trailing dash can exist, so the trims below need no quantifiers.
   const base = name
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .replace(/^-/, "")
+    .replace(/-$/, "")
     .slice(0, 40)
-    .replace(/-+$/g, "");
+    .replace(/-$/, "");
   return base.length >= 2 ? base : "org";
 }
 

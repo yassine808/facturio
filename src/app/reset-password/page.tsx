@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useActionState } from "react";
 import Link from "next/link";
-import { useActionState } from "react";
 import { AuthCard } from "@/components/auth-card";
 import { createClient } from "@/lib/supabase/client";
 import { resetPassword, type AuthState } from "@/features/auth/actions";

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatMinor, todayIso, type Currency } from "@/features/invoices/money";
-import { getDashboardMetrics } from "@/features/invoices/queries";
-import { listInvoices } from "@/features/invoices/queries";
+import { getDashboardMetrics, listInvoices } from "@/features/invoices/queries";
 import { getOrgBySlug, getUserRole } from "@/features/orgs/queries";
 import { createClient } from "@/lib/supabase/server";
 
@@ -14,9 +13,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function OrgHomePage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createClient();
 

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { log } from "@/lib/logger";
 import { createClient } from "@/lib/supabase/server";
-import { parseMinor, isIsoDate, todayIso, CURRENCIES } from "./money";
+import { parseMinor, isIsoDate, todayIso, CURRENCIES, type Currency } from "./money";
 import { listInvoiceItems } from "./queries";
 import {
   invoiceDraftSchema,
@@ -54,61 +54,68 @@ function dbError(context: string, error: { code?: string | null; message: string
   }
 }
 
-/**
- * Builds the validated draft input from form fields. Line money strings
- * convert through parseMinor (integer-only); tax percent converts to basis
- * points the same way. Returns { error } for anything the schema refuses.
- */
+/** One line as the draft schema expects it (money already minor units). */
+type DraftLineInput = {
+  itemId: string | null;
+  description: string;
+  quantity: string;
+  unitPriceMinor: number;
+};
 
-async function buildDraft(
-  fd: FormData,
-): Promise<
-  | { data: z.infer<typeof invoiceDraftSchema> }
-  | { error: string }
-> {
+/** FormData entries are `string | File`; every field here must be a string. */
+function asString(value: FormDataEntryValue | undefined): string {
+  return typeof value === "string" ? value : "";
+}
+
+/**
+ * Parses the repeated line fields. Returns a user-facing message instead of
+ * throwing: every failure below becomes a form error, and the message names
+ * the offending line so the user can fix it without reloading.
+ */
+function parseLines(fd: FormData, currency: Currency): DraftLineInput[] | string {
   const descriptions = fd.getAll("line_description");
   const quantities = fd.getAll("line_quantity");
   const prices = fd.getAll("line_price");
   const itemIds = fd.getAll("line_itemId");
 
-  if (
-    descriptions.length !== quantities.length ||
-    descriptions.length !== prices.length ||
-    descriptions.length !== itemIds.length
-  ) {
-    return { error: "The line editor submitted inconsistent rows — reload the page and retry." };
+  const sameLength =
+    descriptions.length === quantities.length &&
+    descriptions.length === prices.length &&
+    descriptions.length === itemIds.length;
+  if (!sameLength) {
+    return "The line editor submitted inconsistent rows — reload the page and retry.";
   }
 
-  const currencyRaw = str(fd, "currency");
-  const currency = z.enum(CURRENCIES).safeParse(currencyRaw);
-  if (!currency.success) return { error: "Pick a currency." };
-
-  const lines: {
-    itemId: string | null;
-    description: string;
-    quantity: string;
-    unitPriceMinor: number;
-  }[] = [];
+  const lines: DraftLineInput[] = [];
   for (let i = 0; i < descriptions.length; i++) {
-    // Locals first: TypeScript cannot narrow a let-indexed FormDataEntryValue
-    // by typeof in place, and every field here must be a string.
-    const rawPrice = prices[i];
-    const rawItemId = itemIds[i];
-    const rawDescription = descriptions[i];
-    const rawQuantity = quantities[i];
-
-    const price = parseMinor(typeof rawPrice === "string" ? rawPrice : "", currency.data);
-    if (price === null) {
-      return { error: `Line ${i + 1}: enter a valid price like 1234.56.` };
+    const unitPriceMinor = parseMinor(asString(prices[i]), currency);
+    if (unitPriceMinor === null) {
+      return `Line ${i + 1}: enter a valid price like 1234.56.`;
     }
-    const itemId = typeof rawItemId === "string" ? rawItemId : "";
     lines.push({
-      itemId: itemId === "" ? null : itemId,
-      description: typeof rawDescription === "string" ? rawDescription : "",
-      quantity: typeof rawQuantity === "string" ? rawQuantity : "",
-      unitPriceMinor: price,
+      itemId: asString(itemIds[i]) || null,
+      description: asString(descriptions[i]),
+      quantity: asString(quantities[i]),
+      unitPriceMinor,
     });
   }
+  return lines;
+}
+
+/**
+ * Builds the validated draft input from form fields. Synchronous on purpose:
+ * nothing here awaits, so the caller owns every database round-trip. Line
+ * money strings convert through parseMinor (integer-only); tax percent
+ * converts to basis points the same way.
+ */
+function buildDraft(
+  fd: FormData,
+): { data: z.infer<typeof invoiceDraftSchema> } | { error: string } {
+  const currency = z.enum(CURRENCIES).safeParse(str(fd, "currency"));
+  if (!currency.success) return { error: "Pick a currency." };
+
+  const lines = parseLines(fd, currency.data);
+  if (typeof lines === "string") return { error: lines };
 
   const taxRateBps = taxPercentToBps(str(fd, "taxRatePercent"));
   if (taxRateBps === null) return { error: "Enter a tax rate like 20 or 7.5." };
@@ -137,7 +144,7 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Sign in first" };
 
-  const draft = await buildDraft(fd);
+  const draft = buildDraft(fd);
   if ("error" in draft) return { ok: false, error: draft.error };
   const d = draft.data;
   if (d.invoiceId !== null) return { ok: false, error: "Unexpected invoice id on create." };
@@ -182,6 +189,67 @@ export async function createInvoice(_prev: FormState, fd: FormData): Promise<For
   redirect(`/app/${d.orgSlug}/invoices/${data.id}`);
 }
 
+type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * Applies a submitted line set to an existing draft: in-place updates first,
+ * inserts next, deletes last. A failure midway therefore never loses existing
+ * rows, and resubmitting the form converges on the same state.
+ * Returns null on success, or the form error to show.
+ */
+async function syncInvoiceLines(
+  supabase: SupabaseServer,
+  orgId: string,
+  invoiceId: string,
+  lines: z.infer<typeof invoiceDraftSchema>["lines"],
+): Promise<FormState | null> {
+  const current = await listInvoiceItems(supabase, orgId, invoiceId);
+  const submittedIds = new Set(
+    lines.map((l) => l.itemId).filter((id): id is string => id !== null),
+  );
+
+  for (const line of lines) {
+    if (line.itemId === null) continue;
+    const { error } = await supabase
+      .from("invoice_items")
+      .update({
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_minor: line.unitPriceMinor,
+      })
+      .eq("org_id", orgId)
+      .eq("id", line.itemId);
+    if (error) return dbError("invoices.item_update_failed", error);
+  }
+
+  const newLines = lines.filter((l) => l.itemId === null);
+  if (newLines.length > 0) {
+    const { error } = await supabase.from("invoice_items").insert(
+      newLines.map((line, index) => ({
+        org_id: orgId,
+        invoice_id: invoiceId,
+        position: current.length + index,
+        description: line.description,
+        quantity: line.quantity,
+        unit_price_minor: line.unitPriceMinor,
+      })),
+    );
+    if (error) return dbError("invoices.item_insert_failed", error);
+  }
+
+  const removedIds = current.map((row) => row.id).filter((id) => !submittedIds.has(id));
+  if (removedIds.length > 0) {
+    const { error } = await supabase
+      .from("invoice_items")
+      .delete()
+      .eq("org_id", orgId)
+      .in("id", removedIds);
+    if (error) return dbError("invoices.item_delete_failed", error);
+  }
+
+  return null;
+}
+
 export async function updateInvoice(_prev: FormState, fd: FormData): Promise<FormState> {
   const supabase = await createClient();
   const {
@@ -189,7 +257,7 @@ export async function updateInvoice(_prev: FormState, fd: FormData): Promise<For
   } = await supabase.auth.getUser();
   if (!user) return { ok: false, error: "Sign in first" };
 
-  const draft = await buildDraft(fd);
+  const draft = buildDraft(fd);
   if ("error" in draft) return { ok: false, error: draft.error };
   const d = draft.data;
   if (d.invoiceId === null) return { ok: false, error: "Missing invoice id." };
@@ -212,51 +280,8 @@ export async function updateInvoice(_prev: FormState, fd: FormData): Promise<For
   if (error) return dbError("invoices.update_failed", error);
   if (!data || data.length === 0) return { ok: false, error: "Invoice not found." };
 
-  const current = await listInvoiceItems(supabase, d.orgId, d.invoiceId);
-  const submittedIds = new Set(
-    d.lines.map((l) => l.itemId).filter((id): id is string => id !== null),
-  );
-
-  // In place updates first, inserts next, deletes last: a failure midway
-  // never loses existing rows, and resubmitting converges to the same state.
-  for (const line of d.lines) {
-    if (line.itemId === null) continue;
-    const { error: updateError } = await supabase
-      .from("invoice_items")
-      .update({
-        description: line.description,
-        quantity: line.quantity,
-        unit_price_minor: line.unitPriceMinor,
-      })
-      .eq("org_id", d.orgId)
-      .eq("id", line.itemId);
-    if (updateError) return dbError("invoices.item_update_failed", updateError);
-  }
-
-  const newLines = d.lines.filter((l) => l.itemId === null);
-  if (newLines.length > 0) {
-    const { error: insertError } = await supabase.from("invoice_items").insert(
-      newLines.map((line, index) => ({
-        org_id: d.orgId,
-        invoice_id: d.invoiceId,
-        position: current.length + index,
-        description: line.description,
-        quantity: line.quantity,
-        unit_price_minor: line.unitPriceMinor,
-      })),
-    );
-    if (insertError) return dbError("invoices.item_insert_failed", insertError);
-  }
-
-  const removedIds = current.map((row) => row.id).filter((id) => !submittedIds.has(id));
-  if (removedIds.length > 0) {
-    const { error: deleteError } = await supabase
-      .from("invoice_items")
-      .delete()
-      .eq("org_id", d.orgId)
-      .in("id", removedIds);
-    if (deleteError) return dbError("invoices.item_delete_failed", deleteError);
-  }
+  const lineError = await syncInvoiceLines(supabase, d.orgId, d.invoiceId, d.lines);
+  if (lineError) return lineError;
 
   revalidatePath("/app", "layout");
   return { ok: true, message: "Invoice saved." };

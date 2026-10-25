@@ -5,6 +5,20 @@ import { button } from "@/features/auth/form-styles";
 import { deletePayment, markInvoicePaid, sendInvoice, voidInvoice } from "./actions";
 
 type Action = (prev: FormState, fd: FormData) => Promise<FormState>;
+type TransitionTarget = "send" | "paid" | "void";
+
+// Lookup tables instead of chained ternaries: one place to add a transition.
+const TRANSITION_ACTIONS: Record<TransitionTarget, Action> = {
+  send: sendInvoice,
+  paid: markInvoicePaid,
+  void: voidInvoice,
+};
+
+const TRANSITION_LABELS: Record<TransitionTarget, string> = {
+  send: "Send invoice",
+  paid: "Mark as paid",
+  void: "Void invoice",
+};
 
 const neutralButton = `${button} !w-auto border border-zinc-300 bg-transparent text-zinc-700 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800`;
 const dangerButton = `${button} !w-auto border border-red-300 bg-transparent text-red-700 hover:bg-red-50 dark:border-red-900 dark:text-red-300 dark:hover:bg-red-950`;
@@ -21,15 +35,14 @@ export function InvoiceTransitionForm({
   orgSlug,
   invoiceId,
   to,
-}: {
+}: Readonly<{
   orgId: string;
   orgSlug: string;
   invoiceId: string;
-  to: "send" | "paid" | "void";
-}) {
-  const action: Action =
-    to === "send" ? sendInvoice : to === "paid" ? markInvoicePaid : voidInvoice;
-  const label = to === "send" ? "Send invoice" : to === "paid" ? "Mark as paid" : "Void invoice";
+  to: TransitionTarget;
+}>) {
+  const action = TRANSITION_ACTIONS[to];
+  const label = TRANSITION_LABELS[to];
 
   return (
     <ActionForm
@@ -52,10 +65,10 @@ export function InvoiceTransitionForm({
 export function DeletePaymentForm({
   orgSlug,
   paymentId,
-}: {
+}: Readonly<{
   orgSlug: string;
   paymentId: string;
-}) {
+}>) {
   return (
     <ActionForm
       action={deletePayment}

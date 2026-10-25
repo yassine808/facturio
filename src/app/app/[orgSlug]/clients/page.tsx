@@ -16,10 +16,10 @@ import { createClient } from "@/lib/supabase/server";
 export default async function ClientsPage({
   params,
   searchParams,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
   searchParams: Promise<{ q?: string; page?: string; archived?: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const { q = "", page: pageRaw = "1", archived } = await searchParams;
 
@@ -49,7 +49,8 @@ export default async function ClientsPage({
     if (includeArchived) params.set("archived", "1");
     if (nextPage > 1) params.set("page", String(nextPage));
     const qs = params.toString();
-    return `/app/${org.slug}/clients${qs ? `?${qs}` : ""}`;
+    const base = `/app/${org.slug}/clients`;
+    return qs ? `${base}?${qs}` : base;
   };
 
   // Toggle drops the page param: changing the result set resets to page 1.
@@ -58,7 +59,8 @@ export default async function ClientsPage({
     if (q) params.set("q", q);
     if (!includeArchived) params.set("archived", "1");
     const qs = params.toString();
-    return `/app/${org.slug}/clients${qs ? `?${qs}` : ""}`;
+    const base = `/app/${org.slug}/clients`;
+    return qs ? `${base}?${qs}` : base;
   };
 
   return (
