@@ -10,6 +10,10 @@ awaiting the phase-end approval → local `--no-ff` merge + tag `v0.5`. CI all 9
 on the branch (run 38677354023, head `ab5eb6c`). Live email verification waits on the
 user's Resend account; everything else is code- and test-complete.
 
+Hosted demo backend is live: Supabase project `facturio` (`qtjjqncxclngkpvigzee`, West EU),
+all 13 migrations pushed, `.env.local` wired (gitignored), demo account `ysmagri@gmail.com`
+created, and the workspace `Studio Atlas` seeded for the README screenshots.
+
 Phase 4 shipped: merged `--no-ff` as `ad56a32`, tagged `v0.4`, pushed. PR #9 closed as
 merged. CI green on the merge (all 9 checks, all 11 pgTAP files — run 38491419691 on the
 branch). Live Stripe verification still waits on the user's Stripe test account; schema,
@@ -152,6 +156,40 @@ merged. CI green on the merge (all 9 checks, all 10 pgTAP files).
 - [Phase 5] Local gate before the final push: lint 0, tsc 0, vitest 78/78 (11 files),
   check:env OK, `next build` OK (share + pdf routes present); CI 9/9 green on `ab5eb6c`
   (run 38677354023). Two real CI-found bugs fixed on the way (see Phase 5 lessons).
+- [Hosted] Supabase project created and linked by CLI; `supabase db push` applied all 13
+  migrations to an empty project. Keys written to `.env.local` only (`git check-ignore`
+  confirms it is ignored; `git status` stayed clean). `/api/health` reports `supabase: up`.
+- [Hosted] Demo account `ysmagri@gmail.com` created through the Auth admin API with
+  `email_confirm: true` (profile row auto-created by `handle_new_user`), then used to seed the
+  `Studio Atlas` workspace: 4 clients (1 archived), 5 invoices across draft/sent/paid/void with
+  gap-free numbers `INV-2026-0001`…`0004`, one full and one partial payment, one 30-day share
+  link. Seeding ran on the user's own session, so RLS and every trigger applied.
+- [Fix] First-organization creation was broken on a real backend: `createOrg` used
+  `.insert(...).select("slug")`, i.e. `INSERT … RETURNING`, whose returned row is checked
+  against `organizations_select` (`is_org_member`) _before_ the AFTER trigger inserts the
+  owner membership — so the insert rejected its own read with 42501. Removed the `.select()`
+  (the slug is generated locally) and verified by creating the demo org through the UI:
+  redirect to `/app/studio-atlas-c8d0f318` and the dashboard rendered.
+- [Hosted] Signup confirmation emails cannot be delivered without an SMTP provider, so the
+  project runs with `mailer_autoconfirm: true` (set via the Management API). `signup` already
+  redirects to `/app` when Supabase returns a session, so the "check your email" dead end is
+  gone. Probe signup verified to return a session, then deleted.
+- [Fix] Draft editor prefilled each line price with `formatMinor` output ("125.50 EUR"),
+  which `parseMinor` rejects — saving an existing draft failed with "Line 1: enter a valid
+  price" unless the price was retyped. New `minorToDecimalString` renders the bare decimal
+  the input needs; `formatMinor` now delegates to it. Verified in the UI: create draft →
+  change quantity → save → "Invoice saved.", and the DB row recomputed to
+  `line 50200 / subtotal 50200 / tax 10040 / total 60240`.
+- [Sonar] Cloud findings triaged (126): every TypeScript/JavaScript/GitHub-Actions finding is
+  fixed — read-only props (`Readonly<…>`), nested ternaries and nested template literals
+  replaced by lookups/helpers, duplicate imports merged, `node:crypto`, `export … from`
+  re-exports, `\w` in the secret regex, `applyAndReport` hoisted, and cognitive complexity
+  reduced by extracting `parseLines` / `syncInvoiceLines` / Stripe event handlers /
+  `roleChangeError`. CI actions pinned to verified commit SHAs.
+- [Docs] README rebuilt around the product: 10 screenshots (`docs/screenshots/`, captured with
+  Playwright against a production build so no dev badge appears), section-by-section tour, a
+  realistic `INV-2026-0003` example with the real minor-unit totals, tenancy/security summary,
+  and hosted-project setup notes (env vars, `db push`, email-confirmation behaviour).
 
 ## Key lessons from Phase 1 CI debugging
 
@@ -265,6 +303,48 @@ throws_ok|like)\(`), not by eye — plans drifted twice during file growth.
 - **`redirect()` inside a server action throws NEXT_REDIRECT** — it must live outside the
   try/catch around the Stripe API calls, or the catch silently swallows the redirect.
 
+## Key lessons from the SonarCloud pass
+
+- **`proxy.ts` `config.matcher` must stay a plain string literal.** Rewriting it as
+  `String.raw` (Sonar S7780's suggestion) builds an opaque
+  "Invalid segment configuration export detected" failure — Next statically analyses that
+  export and rejects a call expression. Use a character class (`[.]`) to drop the backslash
+  instead of an escaping helper.
+- **`next dev` and `next build` cannot share `.next`.** A dev server left running by a failed
+  `kill` produced the same opaque build error even after the code was correct; kill the PID
+  that owns port 3000 (`netstat -ano | grep :3000`) and `rm -rf .next` before concluding the
+  code is broken.
+- **A formatted money string is not an input value.** `formatMinor` appends the ISO code, so
+  prefilling an editable field with it feeds `parseMinor` something it rejects. Display and
+  input formatting are two helpers now (`formatMinor` / `minorToDecimalString`), and a test
+  pins the round-trip.
+- **pgTAP fixture literals (S1192) are deliberately left alone.** Hoisting constants in 13
+  test files cannot be verified without Docker, and the duplication is the point: each
+  assertion states the literal it expects. To revisit when DB tests can run locally.
+
+## Key lessons from the hosted setup
+
+- **`INSERT … RETURNING` is checked against the SELECT policy, and BEFORE/AFTER ordering
+  matters.** A table whose read policy depends on a row written by an AFTER trigger (org →
+  owner membership) cannot be inserted with `.select()` in PostgREST: the RETURNING read runs
+  before the membership exists and fails as 42501. Insert without `.select()` when the value
+  you need is already known locally. pgTAP missed it because its fixtures insert as superuser
+  (RLS bypassed) — only a real authenticated insert reproduces it.
+- **pnpm stores the project path in `node_modules/.modules.yaml`.** After renaming the folder
+  (`project1` → `facturio`), `pnpm dev` aborted with `ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY`
+  (non-TTY cannot confirm the purge); `pnpm --config.confirmModulesPurge=false install` rebuilds
+  the virtual store and leaves the tree clean.
+- **A hosted project does not deliver confirmation emails by default.** Without SMTP, signup
+  returns no session and the UI honestly says "check your email" — a dead end for a demo.
+  `mailer_autoconfirm: true` (Management API `PATCH /v1/projects/{ref}/config/auth`) plus the
+  existing `if (data.session) redirect("/app")` branch makes signup usable.
+- **Paid invoices freeze their payments for every writer.** Correcting a payment date on a
+  `paid` invoice raises `P0001` even through the service-role client — the trigger, not the
+  grant, is the authority. Demo data must be shaped before the invoice settles.
+- **Windows + curl: non-ASCII in a `-d` body can arrive mangled.** An em dash produced
+  `PGRST102 Empty or invalid json`; writing the JSON via a heredoc (`--data-binary @file`)
+  avoided it.
+
 ## Key lessons from Phase 5
 
 - **pgTAP's 3-arg `throws_ok(query, errcode, description)` treats arg 3 as the expected
@@ -311,7 +391,15 @@ webhooks/stripe`, then one real checkout. Code + tests already complete without 
 - Doc gap to close before "MVP done" (§11): `docs/DATA_MODEL.md` (PLAN §5 deliverable) —
   migrations remain the source of truth until it is consolidated with an ERD.
 - Resend account before Phase 5 email goes live; Mailpit binary for the local dev inbox.
-- Docker Desktop still not installed locally → DB/e2e verified in CI only.
+- Docker Desktop still not installed locally → DB/e2e verified in CI only. The hosted
+  project now covers manual verification (`db push`, live UI), not the pgTAP suite.
+- Sonar pgTAP findings (`plsql:S1192`, ~90 of 126) are accepted for now: see the lesson above.
+  Three `javascript:S4036` PATH warnings in dev-only scripts are also accepted — those
+  scripts intentionally invoke `npx supabase` from PATH and run on a developer machine, not
+  in production.
+- No automated test guards the createOrg `INSERT … RETURNING` path (pgTAP runs as superuser,
+  and the e2e suite does not cover signup → create organization). An e2e spec is owed before
+  the phase-7 hardening pass.
 
 ## Blockers
 
@@ -325,60 +413,63 @@ webhooks/stripe`, then one real checkout. Code + tests already complete without 
 
 ## Decisions
 
-| Date       | Decision                                                                       | Rationale                                                                        |
-| ---------- | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| 2026-10-13 | Main folder is `D:\Projects\project1`                                          | User instruction.                                                                |
-| 2026-10-13 | Remote `origin` = github.com/yassine808/project1                               | User instruction.                                                                |
-| 2026-10-13 | Product name: **Facturio**                                                     | User choice; npm name free; .com/.app taken → ship on vercel.app for now.        |
-| 2026-10-13 | Core domain: invoice & client manager (default confirmed)                      | User confirmation.                                                               |
-| 2026-10-13 | License MIT; local `--no-ff` merges, tag per phase                             | User: "you create everything"; sensible default per brief.                       |
-| 2026-10-13 | Accounts: Supabase + Vercel ready; Stripe/Resend pending                       | User answers; creation tracked as blockers per phase.                            |
-| 2026-10-13 | No fixed launch deadline                                                       | User choice; estimates in PLAN §8.                                               |
-| 2026-10-13 | User installs Docker Desktop themselves                                        | Rule: agent does not install global software.                                    |
-| 2026-10-13 | UI built using `impeccable` + `ui-ux-pro-max` skills; dark default + toggle    | User instruction; toggle assumption logged (changeable).                         |
-| 2026-10-13 | Email = Resend + Mailpit local; PDF = @react-pdf/renderer; hooks = lefthook    | Phase 0 research; ADRs 0008–0010 to confirm.                                     |
-| 2026-10-13 | Test helpers written in-repo (~50 lines), no 3rd-party pgTAP helper dep        | Brief rule: no unexplained dependencies.                                         |
-| 2026-10-13 | pgTAP personas use run-unique emails + GUCs, never delete from `auth.users`    | CI-local delete-by-email anomaly (see lessons); deterministic and safe.          |
-| 2026-10-13 | Theme vars driven by `.dark` class, not `prefers-color-scheme`                 | Matches layout comment; unlayered body rule paints the page (see lessons).       |
-| 2026-10-13 | Tag `v0.1` on the first fully green Phase 1 commit                             | Per plan: one tag per phase.                                                     |
-| 2026-10-13 | Invitations are links; no email sending in Phase 2                             | Resend account arrives in Phase 5; raw token shown once, sha256 at rest.         |
-| 2026-10-13 | Invite landing page shows nothing pre-acceptance                               | Avoids leaking tenant metadata to link scanners; mismatch error on accept.       |
-| 2026-10-13 | No committed Supabase types; query helpers Zod-parse results                   | House rule; SQL drift fails loudly at runtime instead of lying via types.        |
-| 2026-10-13 | Anon keeps read grants on tenant tables, policies are `to authenticated`       | Grants precede RLS; zero rows beats a 42501 masking the real semantics.          |
-| 2026-10-13 | Invited role limited to member/admin; owners promoted in-app only              | Keeps the last-owner backstop the single authority on owner counts.              |
-| 2026-10-13 | Money = integer minor units + basis-point tax rates, one rounding rule         | ADR-0003; totals trigger-computed, no money column has an update grant.          |
-| 2026-10-13 | Invoice numbers allocate at draft→sent from a locked per-(org, year) counter   | ADR-0006; rollback returns the number, unnumbered drafts cannot burn one.        |
-| 2026-10-13 | Overdue is derived (`sent` + past due_date), never stored                      | No cron, cannot go stale.                                                        |
-| 2026-10-13 | Invoice details freeze once sent; status is the only later change              | A sent invoice is a record of what was billed (migration 0009).                  |
-| 2026-10-13 | Payments: sent-only insert/delete, auto paid-flip, frozen once paid, no UPDATE | Corrections are delete + re-record; settled money is not edited in place.        |
-| 2026-10-13 | No payment `method` column in the MVP                                          | YAGNI; amount + date + notes cover the brief, adding a column later is cheap.    |
-| 2026-10-13 | Dashboard sums grouped per currency, summed in JS from RLS-scoped rows         | Mixed-currency sums would be fake numbers; no aggregate RPC keeps the            |
-|            |                                                                                | revoke-the-surface defense intact.                                               |
-| 2026-10-13 | Draft editor saves header + lines as one form (update/insert/delete by id)     | One intent per action; delete-last ordering means a mid-save failure never       |
-|            |                                                                                | loses rows.                                                                      |
-| 2026-10-13 | No client-side confirm dialog on void in the MVP                               | Distinct styled button; the DB transition rule is the authority.                 |
-| 2026-10-14 | Stripe webhook is the only writer of `subscriptions`; app role is select-only  | ADR-0005; no code path moves a plan without Stripe saying so.                    |
-| 2026-10-14 | Plan meter = active clients per org (free 3, pro unlimited)                    | Deterministic (no month-rollover logic), core object; future meters reuse it.    |
-| 2026-10-14 | `past_due` keeps Pro access                                                    | Dunning retries run for days; locking an org out mid-run helps nobody.           |
-| 2026-10-14 | Ledger: process first, record `event.id` last, PK conflict = duplicate         | Handlers are idempotent declarative syncs — even concurrent dupes are safe.      |
-| 2026-10-14 | Stripe keys optional in env: missing = documented "billing disabled" mode      | Same honest-disabled pattern as Phase 2 invites; CI needs no Stripe account.     |
-| 2026-10-14 | `platform_admins` exists with zero app surface until Phase 6                   | Brief §7.2 lists the table; the admin milestone builds its surface.              |
-| 2026-10-14 | Free-plan limit enforced by DB trigger, no app-side pre-check                  | Defense in depth like every rule; one P0001 message reaches the user.            |
-| 2026-10-15 | Rate limiting = `rate_limits` table + `rate_limit_hit` definer fn, fail closed | ADR-0007; in-DB atomic upsert beats in-memory counters on serverless; the        |
-|            |                                                                                | route answers 429 instead of failing open when the counter errors.               |
-| 2026-10-15 | Email transport by config: Resend → SMTP/Mailpit → honest disabled mode        | ADR-0008; CI needs no account, dev uses Mailpit, disabled mode never pretends.   |
-| 2026-10-15 | `EMAIL_FROM` required by every transport — missing counts as disabled          | Providers reject a missing sender; failing the first send teaches the wrong      |
-|            |                                                                                | thing.                                                                           |
-| 2026-10-15 | PDF = `@react-pdf/renderer` renderToBuffer in a session-gated GET route        | ADR-0009; the session cookie is the whole credential — a separate PDF token      |
-|            |                                                                                | would only be one more secret to leak.                                           |
-| 2026-10-15 | Share = one SECURITY DEFINER `shared_invoice(token)` anon-only RPC             | ADR-0012; a fixed jsonb projection is the single auditable public door;          |
-|            |                                                                                | revoked for authenticated so members read links via RLS, not the door.           |
-| 2026-10-15 | Share tokens: 32 random bytes shown once, sha256 hex at rest, 30-day expiry    | Unrecoverable by design — every email send mints a fresh link; revocation is     |
-|            |                                                                                | per-link and effective on the next read.                                         |
-| 2026-10-15 | Share rate limit keyed by sha256(token)+ip, resolved in `proxy.ts`             | The only place that can answer 429; hashing keeps raw tokens out of the          |
-|            |                                                                                | counter table.                                                                   |
-| 2026-10-15 | Public share page calls the RPC through a cookieless anon client               | `shared_invoice` is anon-only by design; reusing the visitor's session would     |
-|            |                                                                                | deny members their own link.                                                     |
-| 2026-10-15 | Email recipient is an editable, validated form field prefilled from the client | Stored email is a convenience, not an authority; typos get corrected at send.    |
-| 2026-10-25 | GitHub repo + local folder renamed `project1` → `facturio` (remote URL,        | User instruction; matches the product name. Older rows above keep the historical |
-|            | `README`, `AGENTS.md`, `supabase/config.toml` updated)                         | path/URL as recorded at the time.                                                |
+| Date       | Decision                                                                       | Rationale                                                                         |
+| ---------- | ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| 2026-10-13 | Main folder is `D:\Projects\project1`                                          | User instruction.                                                                 |
+| 2026-10-13 | Remote `origin` = github.com/yassine808/project1                               | User instruction.                                                                 |
+| 2026-10-13 | Product name: **Facturio**                                                     | User choice; npm name free; .com/.app taken → ship on vercel.app for now.         |
+| 2026-10-13 | Core domain: invoice & client manager (default confirmed)                      | User confirmation.                                                                |
+| 2026-10-13 | License MIT; local `--no-ff` merges, tag per phase                             | User: "you create everything"; sensible default per brief.                        |
+| 2026-10-13 | Accounts: Supabase + Vercel ready; Stripe/Resend pending                       | User answers; creation tracked as blockers per phase.                             |
+| 2026-10-13 | No fixed launch deadline                                                       | User choice; estimates in PLAN §8.                                                |
+| 2026-10-13 | User installs Docker Desktop themselves                                        | Rule: agent does not install global software.                                     |
+| 2026-10-13 | UI built using `impeccable` + `ui-ux-pro-max` skills; dark default + toggle    | User instruction; toggle assumption logged (changeable).                          |
+| 2026-10-13 | Email = Resend + Mailpit local; PDF = @react-pdf/renderer; hooks = lefthook    | Phase 0 research; ADRs 0008–0010 to confirm.                                      |
+| 2026-10-13 | Test helpers written in-repo (~50 lines), no 3rd-party pgTAP helper dep        | Brief rule: no unexplained dependencies.                                          |
+| 2026-10-13 | pgTAP personas use run-unique emails + GUCs, never delete from `auth.users`    | CI-local delete-by-email anomaly (see lessons); deterministic and safe.           |
+| 2026-10-13 | Theme vars driven by `.dark` class, not `prefers-color-scheme`                 | Matches layout comment; unlayered body rule paints the page (see lessons).        |
+| 2026-10-13 | Tag `v0.1` on the first fully green Phase 1 commit                             | Per plan: one tag per phase.                                                      |
+| 2026-10-13 | Invitations are links; no email sending in Phase 2                             | Resend account arrives in Phase 5; raw token shown once, sha256 at rest.          |
+| 2026-10-13 | Invite landing page shows nothing pre-acceptance                               | Avoids leaking tenant metadata to link scanners; mismatch error on accept.        |
+| 2026-10-13 | No committed Supabase types; query helpers Zod-parse results                   | House rule; SQL drift fails loudly at runtime instead of lying via types.         |
+| 2026-10-13 | Anon keeps read grants on tenant tables, policies are `to authenticated`       | Grants precede RLS; zero rows beats a 42501 masking the real semantics.           |
+| 2026-10-13 | Invited role limited to member/admin; owners promoted in-app only              | Keeps the last-owner backstop the single authority on owner counts.               |
+| 2026-10-13 | Money = integer minor units + basis-point tax rates, one rounding rule         | ADR-0003; totals trigger-computed, no money column has an update grant.           |
+| 2026-10-13 | Invoice numbers allocate at draft→sent from a locked per-(org, year) counter   | ADR-0006; rollback returns the number, unnumbered drafts cannot burn one.         |
+| 2026-10-13 | Overdue is derived (`sent` + past due_date), never stored                      | No cron, cannot go stale.                                                         |
+| 2026-10-13 | Invoice details freeze once sent; status is the only later change              | A sent invoice is a record of what was billed (migration 0009).                   |
+| 2026-10-13 | Payments: sent-only insert/delete, auto paid-flip, frozen once paid, no UPDATE | Corrections are delete + re-record; settled money is not edited in place.         |
+| 2026-10-13 | No payment `method` column in the MVP                                          | YAGNI; amount + date + notes cover the brief, adding a column later is cheap.     |
+| 2026-10-13 | Dashboard sums grouped per currency, summed in JS from RLS-scoped rows         | Mixed-currency sums would be fake numbers; no aggregate RPC keeps the             |
+|            |                                                                                | revoke-the-surface defense intact.                                                |
+| 2026-10-13 | Draft editor saves header + lines as one form (update/insert/delete by id)     | One intent per action; delete-last ordering means a mid-save failure never        |
+|            |                                                                                | loses rows.                                                                       |
+| 2026-10-13 | No client-side confirm dialog on void in the MVP                               | Distinct styled button; the DB transition rule is the authority.                  |
+| 2026-10-14 | Stripe webhook is the only writer of `subscriptions`; app role is select-only  | ADR-0005; no code path moves a plan without Stripe saying so.                     |
+| 2026-10-14 | Plan meter = active clients per org (free 3, pro unlimited)                    | Deterministic (no month-rollover logic), core object; future meters reuse it.     |
+| 2026-10-14 | `past_due` keeps Pro access                                                    | Dunning retries run for days; locking an org out mid-run helps nobody.            |
+| 2026-10-14 | Ledger: process first, record `event.id` last, PK conflict = duplicate         | Handlers are idempotent declarative syncs — even concurrent dupes are safe.       |
+| 2026-10-14 | Stripe keys optional in env: missing = documented "billing disabled" mode      | Same honest-disabled pattern as Phase 2 invites; CI needs no Stripe account.      |
+| 2026-10-14 | `platform_admins` exists with zero app surface until Phase 6                   | Brief §7.2 lists the table; the admin milestone builds its surface.               |
+| 2026-10-14 | Free-plan limit enforced by DB trigger, no app-side pre-check                  | Defense in depth like every rule; one P0001 message reaches the user.             |
+| 2026-10-15 | Rate limiting = `rate_limits` table + `rate_limit_hit` definer fn, fail closed | ADR-0007; in-DB atomic upsert beats in-memory counters on serverless; the         |
+|            |                                                                                | route answers 429 instead of failing open when the counter errors.                |
+| 2026-10-15 | Email transport by config: Resend → SMTP/Mailpit → honest disabled mode        | ADR-0008; CI needs no account, dev uses Mailpit, disabled mode never pretends.    |
+| 2026-10-15 | `EMAIL_FROM` required by every transport — missing counts as disabled          | Providers reject a missing sender; failing the first send teaches the wrong       |
+|            |                                                                                | thing.                                                                            |
+| 2026-10-15 | PDF = `@react-pdf/renderer` renderToBuffer in a session-gated GET route        | ADR-0009; the session cookie is the whole credential — a separate PDF token       |
+|            |                                                                                | would only be one more secret to leak.                                            |
+| 2026-10-15 | Share = one SECURITY DEFINER `shared_invoice(token)` anon-only RPC             | ADR-0012; a fixed jsonb projection is the single auditable public door;           |
+|            |                                                                                | revoked for authenticated so members read links via RLS, not the door.            |
+| 2026-10-15 | Share tokens: 32 random bytes shown once, sha256 hex at rest, 30-day expiry    | Unrecoverable by design — every email send mints a fresh link; revocation is      |
+|            |                                                                                | per-link and effective on the next read.                                          |
+| 2026-10-15 | Share rate limit keyed by sha256(token)+ip, resolved in `proxy.ts`             | The only place that can answer 429; hashing keeps raw tokens out of the           |
+|            |                                                                                | counter table.                                                                    |
+| 2026-10-15 | Public share page calls the RPC through a cookieless anon client               | `shared_invoice` is anon-only by design; reusing the visitor's session would      |
+|            |                                                                                | deny members their own link.                                                      |
+| 2026-10-15 | Email recipient is an editable, validated form field prefilled from the client | Stored email is a convenience, not an authority; typos get corrected at send.     |     | 2026-10-25 | GitHub repo + local folder renamed `project1` → `facturio` (remote URL, | User instruction; matches the product name. Older rows above keep the historical |
+|            | `README`, `AGENTS.md`, `supabase/config.toml` updated)                         | path/URL as recorded at the time.                                                 |
+| 2026-10-25 | Hosted Supabase project is the working backend (no local Docker)               | User instruction; migrations via `supabase db push`, keys only in `.env.local`.   |
+| 2026-10-25 | Email confirmation disabled on the demo project (`mailer_autoconfirm`)         | No SMTP provider yet; a demo must not dead-end on an email nobody can receive.    |
+| 2026-10-25 | Demo workspace `Studio Atlas` lives in the hosted DB for screenshots           | Real captured UI with real triggers; no mock data path in the app itself.         |
+| 2026-10-25 | Screenshots committed under `docs/screenshots/`                                | Regenerated from a production build; dev badge and placeholders kept out of docs. |
