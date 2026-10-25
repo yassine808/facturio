@@ -111,7 +111,9 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Skip static assets; everything else goes through session refresh.
+  // Plain literal on purpose: Next statically analyses this export, and a
+  // `String.raw` template makes the build fail. `[.]` avoids the backslash.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|.*[.](?:svg|png|jpg|jpeg|webp|ico)$).*)",
   ],
 };

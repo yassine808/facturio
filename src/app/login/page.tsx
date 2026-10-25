@@ -6,9 +6,9 @@ export const metadata = { title: "Log in — Facturio" };
 
 export default async function LoginPage({
   searchParams,
-}: {
+}: Readonly<{
   searchParams: Promise<{ next?: string; error?: string; reset?: string }>;
-}) {
+}>) {
   const { next, error, reset } = await searchParams;
 
   return (

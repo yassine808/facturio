@@ -18,9 +18,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function MembersPage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createClient();
   const {

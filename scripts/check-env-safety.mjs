@@ -69,7 +69,7 @@ const SECRET_PATTERNS = [
   [/\bsk_live_[0-9a-zA-Z]{16,}/, "Stripe LIVE secret key"],
   [/\bwhsec_[0-9a-zA-Z]{16,}/, "Stripe webhook secret"],
   [/\bre_[0-9a-zA-Z]{16,}/, "Resend API key"],
-  [/github_pat_[0-9a-zA-Z_]{20,}/, "GitHub fine-grained token"],
+  [/github_pat_\w{20,}/, "GitHub fine-grained token"],
   [/\bghp_[0-9a-zA-Z]{30,}/, "GitHub classic PAT"],
   [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, "Private key block"],
   [

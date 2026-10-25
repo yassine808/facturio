@@ -32,9 +32,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function InvoiceDetailPage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string; invoiceId: string }>;
-}) {
+}>) {
   const { orgSlug, invoiceId } = await params;
   const supabase = await createClient();
   const {

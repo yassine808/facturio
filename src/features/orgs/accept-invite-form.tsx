@@ -5,7 +5,7 @@ import { button } from "@/features/auth/form-styles";
 import { acceptInvitation } from "./actions";
 import type { FormState } from "./types";
 
-export function AcceptInviteForm({ token }: { token: string }) {
+export function AcceptInviteForm({ token }: Readonly<{ token: string }>) {
   const [state, action, pending] = useActionState<FormState, FormData>(acceptInvitation, {
     ok: false,
   });

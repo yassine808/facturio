@@ -33,10 +33,10 @@ const STATUS_BADGE: Record<InvoiceStatus, string> = {
 export default async function InvoicesPage({
   params,
   searchParams,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
   searchParams: Promise<{ status?: string; page?: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const { status: statusRaw, page: pageRaw = "1" } = await searchParams;
 
@@ -65,7 +65,8 @@ export default async function InvoicesPage({
     if (status) search.set("status", status);
     if (nextPage > 1) search.set("page", String(nextPage));
     const qs = search.toString();
-    return `/app/${org.slug}/invoices${qs ? `?${qs}` : ""}`;
+    const base = `/app/${org.slug}/invoices`;
+    return qs ? `${base}?${qs}` : base;
   };
 
   const tabs: { label: string; href: string; active: boolean }[] = [
