@@ -13,15 +13,24 @@ export type Currency = (typeof CURRENCIES)[number];
 
 const EXPONENTS: Record<Currency, number> = { MAD: 2, EUR: 2, USD: 2 };
 
-/** 123456 -> "1234.56 MAD" (integer math only; see header). */
-export function formatMinor(minor: number, currency: Currency): string {
+/**
+ * 123456 -> "1234.56": the number an editable money input must hold. No ISO
+ * code — parseMinor rejects a suffix, so prefilling `formatMinor` output in
+ * a form would make the next save fail on its own existing value.
+ */
+export function minorToDecimalString(minor: number, currency: Currency): string {
   const exp = EXPONENTS[currency];
   const scale = 10 ** exp;
   const sign = minor < 0 ? "-" : "";
   const abs = Math.abs(minor);
   const major = Math.trunc(abs / scale);
   const frac = String(abs % scale).padStart(exp, "0");
-  return `${sign}${major}.${frac} ${currency}`;
+  return `${sign}${major}.${frac}`;
+}
+
+/** 123456 -> "1234.56 MAD" (integer math only; see header). */
+export function formatMinor(minor: number, currency: Currency): string {
+  return `${minorToDecimalString(minor, currency)} ${currency}`;
 }
 
 /**
