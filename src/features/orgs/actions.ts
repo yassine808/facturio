@@ -1,6 +1,6 @@
 "use server";
 
-import { createHash, randomBytes } from "crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -34,6 +34,18 @@ function str(fd: FormData, key: string): string {
 
 function firstError(error: { issues: { message: string }[] }): string {
   return error.issues[0]?.message ?? "Invalid input";
+}
+
+/** Maps a failed role update to a message; the owner-backstop trigger talks. */
+function roleChangeError(error: { code?: string | null; message: string }): string {
+  if (error.message.includes("at least one owner")) {
+    return "An organization must keep at least one owner.";
+  }
+  log("error", "orgs.role_change_failed", {
+    code: error.code ?? "",
+    error: error.message,
+  });
+  return "Could not change the role. Try again.";
 }
 
 /** Role check via the RLS helper RPC (ADR-0004). Fails closed. */
@@ -97,16 +109,20 @@ export async function createOrg(_prev: FormState, fd: FormData): Promise<FormSta
   // the theoretical attacker grinding suffixes).
   for (let attempt = 0; attempt < 3; attempt++) {
     const slug = newSlug(parsed.data);
-    const { data, error } = await supabase
-      .from("organizations")
-      .insert({ name: parsed.data, slug })
-      .select("slug")
-      .single();
+    // Deliberately no `.select()`: PostgREST turns that into INSERT ...
+    // RETURNING, and the returned row is checked against organizations_select
+    // (is_org_member) before the AFTER trigger has inserted the owner
+    // membership — the insert would reject its own read with 42501. The slug
+    // is generated locally, so no read-back is needed.
+    const { error } = await supabase.from("organizations").insert({
+      name: parsed.data,
+      slug,
+    });
 
     if (!error) {
       // org.created is audited by the DB trigger; nothing to add here.
       revalidatePath("/app", "layout");
-      redirect(`/app/${data.slug}`);
+      redirect(`/app/${slug}`);
     }
 
     if (error.code !== "23505") {
@@ -209,13 +225,7 @@ export async function changeMemberRole(_prev: FormState, fd: FormData): Promise<
     .eq("id", membershipId)
     .select("id");
 
-  if (error) {
-    if (error.message.includes("at least one owner")) {
-      return { ok: false, error: "An organization must keep at least one owner." };
-    }
-    log("error", "orgs.role_change_failed", { code: error.code, error: error.message });
-    return { ok: false, error: "Could not change the role. Try again." };
-  }
+  if (error) return { ok: false, error: roleChangeError(error) };
   if (data.length === 0) {
     return { ok: false, error: "Member not found, or you cannot change this role." };
   }
