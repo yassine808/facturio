@@ -31,7 +31,9 @@ All notable changes to Facturio. Format based on
 
 - Release gate on the merged tree: 9/9 CI checks (migrations from
   scratch, pgTAP, production build, Playwright + axe) and
-  `pnpm audit --prod` reports no known vulnerabilities.
+  `pnpm audit --prod` reports no known production vulnerabilities. The
+  full audit has one dev-only `minimatch` moderate (ESLint tooling,
+  patched upstream at >=11.0.1) with no production path.
 - Caller-controlled inputs no longer reach backtracking-prone regexes:
   share-token padding and trailing-slash stripping use linear operations.
 
@@ -63,8 +65,9 @@ All notable changes to Facturio. Format based on
 - Dependency audit: `next` 16.4.0 → 16.4.6 (RCEs in image optimization
   with SVG and typed-array `use cache`, App Router server-action DoS, and
   the later cache/cookie disclosure advisories) and `nodemailer` 10.1.0 →
-  10.2.1 (three addressparser moderates). `pnpm audit` reports no known
-  vulnerabilities, production or development.
+  10.2.1 (three addressparser moderates). `pnpm audit --prod` reports no
+  known production vulnerabilities; one dev-only `minimatch` moderate
+  (ESLint tooling) is tracked until its upstream range allows the patch.
 - Platform-admin RPCs revoke EXECUTE from `anon` explicitly: Supabase's
   default privileges grant it on every new function, so revoking from
   `PUBLIC` alone left an anonymous surface. The pgTAP matrix now asserts

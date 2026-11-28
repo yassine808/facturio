@@ -482,6 +482,9 @@ webhooks/stripe`, then one real checkout. Code + tests already complete without 
 - Docker Desktop (blocks local `db:*` / e2e runs) — user action; CI covers both meanwhile.
 - Vercel account/token (blocks the production deploy; the runbook is in the README) —
   user action.
+- One dev-only `minimatch` moderate (via `eslint-config-next` → `typescript-estree`);
+  `pnpm audit --prod` is clean and there is no production path. Patched upstream at
+  `>=11.0.1`; wait for the ESLint toolchain to widen its range.
 - Dependabot branches on origin (setup-node-7, upload-artifact-7, gitleaks-action-3,
   pnpm/action-setup-6, supabase/setup-cli-3, dev-deps-*) — noted, awaiting user decision.
 
