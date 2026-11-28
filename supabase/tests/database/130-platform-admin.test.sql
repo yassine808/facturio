@@ -73,10 +73,11 @@ select is(
 select tests.clear_authentication();
 select tests.authenticate_as_anon();
 
-select is(
-  public.is_platform_admin(),
-  false,
-  'anon is never a platform administrator'
+select throws_ok(
+  $$ select public.is_platform_admin() $$,
+  '42501',
+  null,
+  'anon is refused by the function itself, never a false grant'
 );
 
 -- ---------- platform_overview: open to admins, closed to everyone else ----------
