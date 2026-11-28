@@ -5,7 +5,7 @@
 
 begin;
 
-select plan(13);
+select plan(16);
 
 -- ---------- static: table and function surface ----------
 select ok(
@@ -103,6 +103,34 @@ select is(
 );
 
 select tests.clear_authentication();
+
+-- ---------- opportunistic pruning (Phase 6): a dead bucket is swept by the
+-- ---------- next hit for any key, a live one is left alone ----------
+insert into public.rate_limits (key, window_start, count)
+values
+  ('test:rl:stale', now() - interval '2 hours', 7),
+  ('test:rl:live', now(), 1);
+
+select tests.authenticate_as_anon();
+
+select is(
+  public.rate_limit_hit('test:rl:sweep', 3, 60),
+  true,
+  'the pruning hit still answers inside the budget'
+);
+
+select tests.clear_authentication();
+
+select is_empty(
+  $$ select 1 from public.rate_limits where key = 'test:rl:stale' $$,
+  'a bucket whose window died over an hour ago is pruned by the next hit'
+);
+
+select is(
+  (select count(*)::int from public.rate_limits where key = 'test:rl:live'),
+  1,
+  'the prune never touches a bucket inside its window'
+);
 
 select * from finish();
 rollback;
