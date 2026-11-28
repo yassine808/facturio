@@ -4,23 +4,23 @@ Status log for the multi-tenant invoice SaaS. Updated at the end of every sessio
 
 ## Status
 
-**Current phase:** Phase 7 — hardening & launch prep, code-complete on
-`feature/phase-7-hardening`. Phase 5 is shipped (merged `--no-ff` as `e37785f`, `v0.5`
-tagged locally), Phase 6 is code-complete on `feature/phase-6-admin` (3 commits, local gate
-lint/tsc/vitest 80-80/check:env/build all green), Phase 7 adds the dependency security
-upgrade, the doc backfill (DATA_MODEL, CHANGELOG, ADR-0010/0011, deploy runbook) and the
-Lighthouse+axe pass (landing 92/100/100/100, /login 96/100/100/100; e2e 5/5 incl. axe).
+**Current phase:** Phase 7 — hardening & launch prep. The push blocker is cleared (the gh
+token now has `workflow`), Phase 5 is pushed, Phase 6 is pushed as PR #17, and Phase 7 is
+pushed as PR #18. Phase 7 now merges Phase 6 explicitly — the branch had been cut from
+`main` and was missing the admin code — so the release candidate contains both milestones.
+The local gate on the merged tree is green (lint 0, tsc 0, vitest 80/80, check:env OK,
+build OK, `pnpm audit --prod` clean on next 16.4.6).
 
-**Blocked:** every `git push` is rejected — the gh OAuth token has scopes
-`gist, read:org, repo` and pushes touching `.github/workflows/ci.yml` need `workflow`
-(user action: `gh auth refresh -h github.com -s workflow`). Nothing is pushed: origin/main,
-PR #10, and both phase branches await it, so CI, the `v0.6`/`v1.0.0` tags and the hosted
-migration push are all queued behind that one command. Live email verification still waits
-on the user's Resend account.
+**Blocked:** the hosted Supabase project `qtjjqncxclngkpvigzee` no longer resolves in DNS
+(connection timeout, `DNS name does not exist`), so the hosted migration push, `/admin`
+verification and the hosted e2e run cannot happen until the project is restored or a new
+one is linked. Docker is still absent locally, so the new tenant e2e spec is verified by CI
+(local Supabase), not on this machine. Live email verification still waits on Resend.
 
-Hosted demo backend is live: Supabase project `facturio` (`qtjjqncxclngkpvigzee`, West EU),
-all 13 migrations pushed, `.env.local` wired (gitignored), demo account `ysmagri@gmail.com`
-created, and the workspace `Studio Atlas` seeded for the README screenshots.
+Hosted demo backend (when reachable): Supabase project `facturio`
+(`qtjjqncxclngkpvigzee`, West EU), 13 migrations pushed, `.env.local` wired (gitignored),
+demo account `ysmagri@gmail.com` created, and the workspace `Studio Atlas` seeded for the
+README screenshots.
 
 Phase 4 shipped: merged `--no-ff` as `ad56a32`, tagged `v0.4`, pushed. PR #9 closed as
 merged. CI green on the merge (all 9 checks, all 11 pgTAP files — run 38491419691 on the
@@ -228,6 +228,25 @@ merged. CI green on the merge (all 9 checks, all 10 pgTAP files).
   to everything — the exact `dev/build/start` `.next` collision the lessons already warn
   about; `rm -rf .next` + rebuild fixed it.
 
+- [Release] The gh token now carries `workflow`; pushed `feature/phase-5-delivery`,
+  `feature/phase-6-admin` and `feature/phase-7-hardening`, opened PRs #17 (phase 6) and
+  #18 (phase 7). PR #10's branch is pushed too; it closes as merged once `main` moves.
+- [Fix] `feature/phase-7-hardening` had been cut from `main` and did **not** contain the
+  Phase 6 admin code. Merged `feature/phase-6-admin` into it with `--no-ff`; the admin
+  routes now appear in `next build` (`/admin`, `/settings/usage`, `/settings/audit`).
+- [Security] New Next.js advisories landed after the Phase 7 pass; bumped `next` 16.4.3 →
+  16.4.6 and `eslint-config-next` to match. `pnpm audit --prod` now reports no known
+  vulnerabilities. Local gate on the merged tree: lint 0, tsc 0, vitest 80/80,
+  check:env OK, build OK.
+- [E2E] Added `e2e/tenant-flow.spec.ts`: admin-created confirmed account → login → create
+  org → client → draft invoice (2 × 125.50 + 20% = 301.20 MAD) → send → share link →
+  cookieless public page → PDF magic bytes → revoke → 404; `/admin` 404 for the tenant
+  owner. CI now exports the local `SERVICE_ROLE_KEY` into `.env.local` for the Auth admin
+  bootstrap. Playwright config loads `.env.local`/`.env` with Next's precedence.
+- [Blocker] The hosted Supabase project stopped resolving
+  (`qtjjqncxclngkpvigzee.supabase.co`: DNS name does not exist, TCP 443 fails), so the
+  hosted `db push` and the `/admin` check are queued behind a project restore.
+
 ## Key lessons from Phase 1 CI debugging
 
 - **Never `DELETE FROM auth.users` in test helpers.** On the CI local stack, deleting by email
@@ -413,39 +432,29 @@ throws_ok|like)\(`), not by eye — plans drifted twice during file growth.
 
 ## Next
 
-- Unblock the push (`gh auth refresh -h github.com -s workflow`), then run the phase gates
-  in order: push `feature/phase-6-admin` → PR → CI 9/9 → local `--no-ff` merge + tag `v0.6`
-  → close PR; same for `feature/phase-7-hardening` → `v1.0.0` → split the CHANGELOG
-  `Unreleased` header into the two versions at tag time.
-- After CI validates migrations 010/011: `supabase db push` to the hosted project, then
-  grant the demo account platform-admin (SQL in the README deploy section) and verify
-  `/admin` renders for it and 404s for a plain member.
-- Push blocked also holds: closing PR #10 (phase 5) and pushing `main` + `v0.5`.
-- e2e share-flow spec (signup → invoice → send → mint → public page in a clean context →
-  PDF download magic bytes) — deferred from Phase 5: it cannot be executed locally (no
-  Docker) and writing Playwright blind would ship an unverifiable test; CI's e2e job covers
-  the unauthenticated surface only.
+- Watch CI on PR #17 (phase 6) and PR #18 (phase 7); fix real failures from the logs.
+  Then merge phase 6 → `main`, tag `v0.6`; merge phase 7 → `main`, tag `v1.0.0`, and split
+  the CHANGELOG `Unreleased` header into `[0.6.0]` and `[1.0.0]` at tag time.
+- Push `main` after the merges: PR #10 (phase 5) closes as merged and `v0.5` reaches origin.
+- Restore the hosted Supabase project (or create/link a new one). Then `supabase db push`
+  for migrations 010/011, grant the demo account platform-admin (SQL in the README deploy
+  section), and verify `/admin` renders for it and 404s for a plain member.
 - Live Stripe verification once the user creates the Stripe test account:
   `scripts/create-stripe-price.mjs`, then `stripe listen --forward-to localhost:3000/api/
 webhooks/stripe`, then one real checkout. Code + tests already complete without it.
-- Doc gap to close before "MVP done" (§11): `docs/DATA_MODEL.md` (PLAN §5 deliverable) —
-  migrations remain the source of truth until it is consolidated with an ERD.
 - Resend account before Phase 5 email goes live; Mailpit binary for the local dev inbox.
-- Docker Desktop still not installed locally → DB/e2e verified in CI only. The hosted
-  project now covers manual verification (`db push`, live UI), not the pgTAP suite.
+- Docker Desktop still not installed locally → DB/e2e verified in CI only. The tenant e2e
+  spec is written but its first real run is CI's local Supabase stack.
 - Sonar pgTAP findings (`plsql:S1192`, ~90 of 126) are accepted for now: see the lesson above.
   Three `javascript:S4036` PATH warnings in dev-only scripts are also accepted — those
   scripts intentionally invoke `npx supabase` from PATH and run on a developer machine, not
   in production.
-- No automated test guards the createOrg `INSERT … RETURNING` path (pgTAP runs as superuser,
-  and the e2e suite does not cover signup → create organization). An e2e spec is owed before
-  the phase-7 hardening pass.
 
 ## Blockers
 
-- **GitHub token lacks the `workflow` scope** → all pushes rejected (the repo's CI workflow
-  is part of the pushed history). Fix: `gh auth refresh -h github.com -s workflow`, then
-  every queued push/PR/CI/merge/tag step runs. — user action, currently the critical path.
+- **Hosted Supabase project does not resolve** (`qtjjqncxclngkpvigzee.supabase.co`: DNS
+  name does not exist, TCP 443 times out). Restore it or link a new project, then push
+  migrations 010/011 and verify `/admin` — user action.
 - Stripe test account (blocks live Phase 4 verification), Resend account (blocks live
   Phase 5 email verification) — user action.
 - Mailpit binary (blocks the local dev-inbox demo; the SMTP transport is code-complete and

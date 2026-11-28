@@ -41,13 +41,20 @@ order; this section is split into version headers at tag time.
 - **`CHANGELOG.md`** (this file) and production-deploy steps in the
   README (documented, not executed).
 - Platform-admin bootstrap instructions (README).
+- **End-to-end tenant journey** (`e2e/tenant-flow.spec.ts`): a run-unique
+  confirmed account (Auth admin API, local-only service key in CI) signs
+  in, creates an organization, a client and an invoice, sends it, mints a
+  share link, opens the public page in a clean context, downloads the PDF
+  and revokes the link. This also covers the create-org
+  `INSERT`-without-`RETURNING` path that only a real authenticated write
+  reproduces.
 
 ### Security
 
-- Dependency audit: `next` 16.4.0 → 16.4.3 (two criticals + one high:
-  RCE in image optimization with SVG, RCE in typed-array `use cache`,
-  App Router server-action DoS) and `nodemailer` 10.1.0 → 10.2.1 (three
-  addressparser moderates). `pnpm audit` reports no known
+- Dependency audit: `next` 16.4.0 → 16.4.6 (RCEs in image optimization
+  with SVG and typed-array `use cache`, App Router server-action DoS, and
+  the later cache/cookie disclosure advisories) and `nodemailer` 10.1.0 →
+  10.2.1 (three addressparser moderates). `pnpm audit` reports no known
   vulnerabilities, production or development.
 - Full security pass over the Phase 6 surfaces: grants precede RLS (the
   update/delete revoke is explicit, not inherited), anon has no grant on
