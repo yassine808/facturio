@@ -23,12 +23,12 @@ export function ShareLinkForm({
   orgSlug,
   invoiceId,
   links,
-}: {
+}: Readonly<{
   orgId: string;
   orgSlug: string;
   invoiceId: string;
   links: { id: string; expiresAtLabel: string }[];
-}) {
+}>) {
   const [state, action, pending] = useActionState<FormState, FormData>(
     createShareLink,
     {
@@ -85,12 +85,12 @@ function RevokeShareLinkForm({
   orgSlug,
   invoiceId,
   linkId,
-}: {
+}: Readonly<{
   orgId: string;
   orgSlug: string;
   invoiceId: string;
   linkId: string;
-}) {
+}>) {
   return (
     <ActionForm
       action={revokeShareLink}
@@ -107,7 +107,7 @@ function RevokeShareLinkForm({
   );
 }
 
-function ShareLinkOnce({ token }: { token: string }) {
+function ShareLinkOnce({ token }: Readonly<{ token: string }>) {
   const [copied, setCopied] = useState(false);
 
   // Derived during render, not in an effect: like InviteLink, this only

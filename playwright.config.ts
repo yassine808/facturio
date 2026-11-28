@@ -1,4 +1,11 @@
+import { existsSync } from "node:fs";
 import { defineConfig } from "@playwright/test";
+
+// Next loads .env.local over .env; mirror that order here so specs can use
+// the same Supabase URL/secret the app server does. Node's loader does not
+// overwrite variables that already exist, hence local first.
+if (existsSync(".env.local")) process.loadEnvFile(".env.local");
+if (existsSync(".env")) process.loadEnvFile(".env");
 
 export default defineConfig({
   testDir: "./e2e",

@@ -87,6 +87,9 @@ jobs:
             echo "NEXT_PUBLIC_SUPABASE_URL=${API_URL:-http://127.0.0.1:54321}"
             echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${ANON_KEY}"
             echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+            # Local-only service key: lets the e2e tenant journey create a
+            # confirmed run-unique account through the Auth admin API.
+            echo "SUPABASE_SECRET_KEY=${SERVICE_ROLE_KEY}"
           } > .env.local
           echo "env.local keys: $(cut -d= -f1 .env.local | tr '\n' ' ')"
 

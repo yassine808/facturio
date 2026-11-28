@@ -118,7 +118,7 @@ function money(minor: number, currency: Currency): string {
   return formatMinor(minor, currency);
 }
 
-export function InvoicePdf({ orgName, invoice, items }: InvoicePdfProps) {
+export function InvoicePdf({ orgName, invoice, items }: Readonly<InvoicePdfProps>) {
   // Same cast as the invoice page: the row schema types currency as a
   // string; the DB CHECK narrows it to the CURRENCIES set.
   const currency = invoice.currency as Currency;
@@ -191,6 +191,6 @@ export function InvoicePdf({ orgName, invoice, items }: InvoicePdfProps) {
 }
 
 /** Buffer whose first bytes are %PDF- — pinned by the vitest smoke test. */
-export async function renderInvoicePdf(props: InvoicePdfProps): Promise<Buffer> {
+export function renderInvoicePdf(props: InvoicePdfProps): Promise<Buffer> {
   return renderToBuffer(<InvoicePdf {...props} />);
 }

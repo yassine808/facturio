@@ -14,7 +14,8 @@ invoicing service — no warranty, MIT licensed.
 One account can belong to several **organizations** (tenants). Inside an organization you keep
 clients, draft invoices, issue them with gap-free sequential numbers, record manual payments, and
 deliver invoices as a PDF, an email, or a read-only share link. A Free/Pro plan is enforced by the
-database itself.
+database itself. Owners audit every change in their organization and watch plan usage at a glance;
+platform operators get a read-only `/admin` overview whose every view is recorded.
 
 Everything below is captured from the running app on a seeded workspace — no mockups.
 
@@ -150,7 +151,7 @@ pnpm install
 # 2 — database + keys (needs Docker Desktop; skip if you use a hosted project)
 pnpm db:start          # local Postgres + Auth + Studio in Docker
 pnpm db:env            # writes .env.local from the running stack
-pnpm db:reset          # applies all 13 migrations (+ seed)
+pnpm db:reset          # applies all 15 migrations (+ seed)
 
 # 3 — run it
 pnpm dev               # http://localhost:3000  (hot reload)
@@ -206,7 +207,7 @@ differently.
 ```
 src/
   proxy.ts          # Next 16 middleware equivalent: session refresh + route gate + share rate limit
-  app/              # routes (marketing, /login…, /app/*, /share/*, /auth/*, /api/*)
+  app/              # routes (marketing, /login…, /app/*, /admin, /share/*, /auth/*, /api/*)
   features/         # domain logic per feature, framework-agnostic and unit-testable
   components/       # shared UI
   lib/              # env schema, logger, supabase clients
@@ -214,8 +215,57 @@ supabase/
   migrations/       # SQL migrations (RLS on every table)
   tests/database/   # pgTAP RLS tests (runner is superuser — see AGENTS.md)
 e2e/                # Playwright tests
-docs/               # PLAN, PROGRESS, ADRs, screenshots
+docs/               # PLAN, PROGRESS, DATA_MODEL, ADRs, screenshots
+CHANGELOG.md        # release history, one version per phase
 ```
+
+## Deployment (production)
+
+Documented, not executed — the agent does not deploy. The steps, in order:
+
+**1. Backend (Supabase)**
+
+```bash
+pnpm exec supabase link --project-ref <ref>   # the production project
+pnpm exec supabase db push                    # all 15 migrations
+```
+
+- Authentication → SMTP: configure a provider so confirmation/reset emails
+  deliver (or set auto-confirm for a demo, as the hosted demo does).
+- Create your own user first, then make them a platform administrator
+  (the `/admin` surface checks this table and 404s for everyone else):
+
+```sql
+insert into public.platform_admins (user_id)
+select id from public.profiles where id = '<your-auth-user-uuid>'
+on conflict (user_id) do nothing;
+```
+
+**2. Frontend (Vercel)**
+
+Import the repo (Next.js is detected automatically) and set the env vars
+from `.env.example`:
+
+| Required                                                                                                             | Optional (documented disabled modes)                                                               |
+| -------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL` · `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` · `NEXT_PUBLIC_SITE_URL` · `SUPABASE_SECRET_KEY` | `STRIPE_SECRET_KEY` · `STRIPE_WEBHOOK_SECRET` · `RESEND_API_KEY` · `EMAIL_SMTP_URL` · `EMAIL_FROM` |
+
+`NEXT_PUBLIC_SITE_URL` must be the real origin — auth emails link to it.
+
+**3. Stripe (when enabling billing)**
+
+- Create the price once: `node scripts/create-stripe-price.mjs` (lookup key
+  `pro_monthly`; no price id is ever configured by hand).
+- Dashboard → Developers → Webhooks → endpoint
+  `https://<your-domain>/api/webhooks/stripe`, subscribe to
+  `checkout.session.completed`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, then copy the signing secret into
+  `STRIPE_WEBHOOK_SECRET`.
+
+**4. Ship it**
+
+Push to `main` (CI must be green: the 9 checks), point Vercel's production
+branch at `main`, then run `/api/health` and one real signup as a smoke test.
 
 ## Contributing / agents
 
