@@ -14,9 +14,9 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/server";
  */
 export default async function NewInvoicePage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createSupabaseClient();
   const {

@@ -15,7 +15,7 @@ const submitBtn =
  * one-time invite link: the raw token must be rendered from state exactly
  * once, with a copy button — it cannot be re-fetched later.
  */
-export function InviteForm({ orgId }: { orgId: string }) {
+export function InviteForm({ orgId }: Readonly<{ orgId: string }>) {
   const [state, action, pending] = useActionState<FormState, FormData>(inviteMember, {
     ok: false,
   });
@@ -59,7 +59,7 @@ export function InviteForm({ orgId }: { orgId: string }) {
   );
 }
 
-function InviteLink({ token }: { token: string }) {
+function InviteLink({ token }: Readonly<{ token: string }>) {
   const [copied, setCopied] = useState(false);
 
   // Derived during render instead of an effect: this component only ever

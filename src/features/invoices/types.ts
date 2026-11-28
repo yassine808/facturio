@@ -1,6 +1,4 @@
-import type { FormState } from "@/components/action-form";
-
-export type { FormState };
+export type { FormState } from "@/components/action-form";
 
 export const INVOICE_STATUSES = ["draft", "sent", "paid", "void"] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];

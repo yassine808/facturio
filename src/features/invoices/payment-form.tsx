@@ -15,12 +15,12 @@ export function PaymentForm({
   orgSlug,
   invoiceId,
   currency,
-}: {
+}: Readonly<{
   orgId: string;
   orgSlug: string;
   invoiceId: string;
   currency: Currency;
-}) {
+}>) {
   const today = new Date().toISOString().slice(0, 10);
 
   return (

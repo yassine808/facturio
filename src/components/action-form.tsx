@@ -26,14 +26,14 @@ export function ActionForm({
   pendingLabel,
   buttonClassName = button,
   className = "space-y-3",
-}: {
+}: Readonly<{
   action: Action;
   children: ReactNode;
   submitLabel: string;
   pendingLabel?: string;
   buttonClassName?: string;
   className?: string;
-}) {
+}>) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {
     ok: false,
   });

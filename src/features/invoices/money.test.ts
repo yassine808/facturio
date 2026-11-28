@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMinor, isIsoDate, parseMinor } from "./money";
+import { formatMinor, isIsoDate, minorToDecimalString, parseMinor } from "./money";
 
 describe("parseMinor", () => {
   it("parses major and fraction into minor units by digit concatenation", () => {
@@ -43,6 +43,20 @@ describe("formatMinor", () => {
       // "42" formats as "42.00" — the currency exponent always shows.
       const expected = input.includes(".") ? input : `${input}.00`;
       expect(formatMinor(minor as number, "MAD")).toBe(`${expected} MAD`);
+    }
+  });
+});
+
+describe("minorToDecimalString", () => {
+  it("renders the bare decimal a money input must hold", () => {
+    expect(minorToDecimalString(12550, "EUR")).toBe("125.50");
+    expect(minorToDecimalString(700, "USD")).toBe("7.00");
+    expect(minorToDecimalString(0, "MAD")).toBe("0.00");
+  });
+
+  it("round-trips through parseMinor, so prefilled drafts save unchanged", () => {
+    for (const minor of [0, 5, 999, 12550, 456000]) {
+      expect(parseMinor(minorToDecimalString(minor, "EUR"), "EUR")).toBe(minor);
     }
   });
 });

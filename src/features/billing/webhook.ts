@@ -114,63 +114,82 @@ async function finish(
   return recorded ? outcome : "duplicate";
 }
 
+/**
+ * checkout.session.completed — attach Stripe's ids to the org named in the
+ * session metadata we set at Checkout creation.
+ */
+async function applyCheckoutSession(
+  event: Stripe.Event,
+  writer: WebhookWriter,
+): Promise<ProcessResult> {
+  const session = event.data.object as Stripe.Checkout.Session;
+  if (session.mode !== "subscription") return finish(event, writer, "ignored");
+
+  const orgId = session.metadata?.orgId;
+  const subscription = session.subscription;
+  const subId = typeof subscription === "string" ? subscription : subscription?.id;
+  if (!orgId || !subId) {
+    // We create both ourselves — retrying cannot fix a malformed session,
+    // so failing loudly (500) marks it for inspection instead of hiding it.
+    throw new Error(`checkout.session.completed without orgId/subscription: ${event.id}`);
+  }
+
+  // The session may or may not carry the expanded subscription. When it does
+  // not, trust it was created active and let the immediate
+  // customer.subscription.updated event correct the status — it always
+  // follows checkout.session.completed.
+  const sub = typeof subscription === "object" ? subscription : null;
+  const status = sub?.status ?? "active";
+  const attached = await writer.attachByOrg({
+    orgId,
+    stripeCustomerId: customerIdOf(session),
+    stripeSubscriptionId: subId,
+    status,
+    plan: planForStatus(status),
+    currentPeriodEnd: sub ? periodEndOf(sub) : null,
+  });
+  return finish(event, writer, attached ? "applied" : "skipped");
+}
+
+/** customer.subscription.updated — mirror status/plan onto the mapped org. */
+async function applySubscriptionUpdated(
+  event: Stripe.Event,
+  writer: WebhookWriter,
+): Promise<ProcessResult> {
+  const sub = event.data.object as Stripe.Subscription;
+  const synced = await writer.syncByStripeSubscription({
+    stripeSubscriptionId: sub.id,
+    status: sub.status,
+    plan: planForStatus(sub.status),
+    currentPeriodEnd: periodEndOf(sub),
+  });
+  return finish(event, writer, synced ? "applied" : "skipped");
+}
+
+/** customer.subscription.deleted — entitlement ends, mapping cleared. */
+async function applySubscriptionDeleted(
+  event: Stripe.Event,
+  writer: WebhookWriter,
+): Promise<ProcessResult> {
+  const sub = event.data.object as Stripe.Subscription;
+  const ended = await writer.endByStripeSubscription({
+    stripeSubscriptionId: sub.id,
+    status: sub.status,
+  });
+  return finish(event, writer, ended ? "applied" : "skipped");
+}
+
 export async function processStripeEvent(
   event: Stripe.Event,
   writer: WebhookWriter,
 ): Promise<ProcessResult> {
   switch (event.type) {
-    case "checkout.session.completed": {
-      const session = event.data.object as Stripe.Checkout.Session;
-      if (session.mode !== "subscription") return finish(event, writer, "ignored");
-
-      const orgId = session.metadata?.orgId;
-      const subscription = session.subscription;
-      const subId = typeof subscription === "string" ? subscription : subscription?.id;
-      if (!orgId || !subId) {
-        // We create both ourselves — retrying cannot fix a malformed session,
-        // so failing loudly (500) marks it for inspection instead of hiding it.
-        throw new Error(
-          `checkout.session.completed without orgId/subscription: ${event.id}`,
-        );
-      }
-
-      // The session may or may not carry the expanded subscription. When it
-      // does not, trust it was created active and let the immediate
-      // customer.subscription.updated event correct the status — it always
-      // follows checkout.session.completed.
-      const sub = typeof subscription === "object" ? subscription : null;
-      const status = sub?.status ?? "active";
-      const attached = await writer.attachByOrg({
-        orgId,
-        stripeCustomerId: customerIdOf(session),
-        stripeSubscriptionId: subId,
-        status,
-        plan: planForStatus(status),
-        currentPeriodEnd: sub ? periodEndOf(sub) : null,
-      });
-      return finish(event, writer, attached ? "applied" : "skipped");
-    }
-
-    case "customer.subscription.updated": {
-      const sub = event.data.object as Stripe.Subscription;
-      const synced = await writer.syncByStripeSubscription({
-        stripeSubscriptionId: sub.id,
-        status: sub.status,
-        plan: planForStatus(sub.status),
-        currentPeriodEnd: periodEndOf(sub),
-      });
-      return finish(event, writer, synced ? "applied" : "skipped");
-    }
-
-    case "customer.subscription.deleted": {
-      const sub = event.data.object as Stripe.Subscription;
-      const ended = await writer.endByStripeSubscription({
-        stripeSubscriptionId: sub.id,
-        status: sub.status,
-      });
-      return finish(event, writer, ended ? "applied" : "skipped");
-    }
-
+    case "checkout.session.completed":
+      return applyCheckoutSession(event, writer);
+    case "customer.subscription.updated":
+      return applySubscriptionUpdated(event, writer);
+    case "customer.subscription.deleted":
+      return applySubscriptionDeleted(event, writer);
     default:
       // Unknown (or not-yet-supported) type: recorded and acked so Stripe
       // stops redelivering it forever (ADR-0005).

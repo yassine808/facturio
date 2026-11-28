@@ -8,9 +8,9 @@ import { createClient as createSupabaseClient } from "@/lib/supabase/server";
 /** New client: a member-level action, so any member of the org lands here. */
 export default async function NewClientPage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createSupabaseClient();
   const {

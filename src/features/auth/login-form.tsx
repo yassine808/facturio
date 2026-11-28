@@ -14,11 +14,11 @@ export function LoginForm({
   next,
   urlError,
   resetDone,
-}: {
+}: Readonly<{
   next?: string;
   urlError?: string;
   resetDone?: boolean;
-}) {
+}>) {
   const [state, action, pending] = useActionState<AuthState, FormData>(login, {
     ok: false,
   });

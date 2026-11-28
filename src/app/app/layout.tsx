@@ -13,10 +13,10 @@ import { createClient } from "@/lib/supabase/server";
 export default async function AppLayout({
   children,
   params,
-}: {
+}: Readonly<{
   children: ReactNode;
   params: Promise<{ orgSlug?: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createClient();
   const {

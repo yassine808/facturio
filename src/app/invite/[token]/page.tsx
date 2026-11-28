@@ -11,9 +11,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function InvitePage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ token: string }>;
-}) {
+}>) {
   const { token } = await params;
   const supabase = await createClient();
   const {
@@ -21,7 +21,7 @@ export default async function InvitePage({
   } = await supabase.auth.getUser();
 
   // Preserve the invite across the auth round-trip (?next is safeNext-checked).
-  if (!user) redirect(`/login?next=${encodeURIComponent(`/invite/${token}`)}`);
+  if (!user) redirect(`/login?next=${encodeURIComponent("/invite/" + token)}`);
 
   const parsed = inviteTokenSchema.safeParse(token);
 

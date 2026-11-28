@@ -6,12 +6,12 @@ export function AuthCard({
   subtitle,
   children,
   footer,
-}: {
+}: Readonly<{
   title: string;
   subtitle?: string;
   children: ReactNode;
   footer?: ReactNode;
-}) {
+}>) {
   return (
     <main className="flex flex-1 items-center justify-center px-4 py-12">
       <div className="w-full max-w-sm">

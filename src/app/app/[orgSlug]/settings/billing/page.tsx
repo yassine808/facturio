@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { notFound, redirect } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
 import { openPortal, startCheckout } from "@/features/billing/actions";
@@ -14,9 +15,9 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function BillingPage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ orgSlug: string }>;
-}) {
+}>) {
   const { orgSlug } = await params;
   const supabase = await createClient();
   const {
@@ -39,6 +40,33 @@ export default async function BillingPage({
   const atLimit = !isPro && activeClients >= FREE_ACTIVE_CLIENT_LIMIT;
   const managed = role === "owner" || role === "admin";
   const billingOn = isBillingEnabled();
+
+  // One Stripe entry point: Pro orgs manage, Free orgs upgrade. Rendered as
+  // a precomputed node so the JSX below stays flat.
+  let planAction: ReactNode = null;
+  if (managed && billingOn) {
+    planAction = isPro ? (
+      <ActionForm
+        action={openPortal}
+        submitLabel="Manage plan"
+        pendingLabel="Opening Stripe…"
+        className="inline-flex"
+      >
+        <input type="hidden" name="orgId" value={org.id} />
+        <input type="hidden" name="orgSlug" value={org.slug} />
+      </ActionForm>
+    ) : (
+      <ActionForm
+        action={startCheckout}
+        submitLabel="Upgrade to Pro"
+        pendingLabel="Opening Stripe…"
+        className="inline-flex"
+      >
+        <input type="hidden" name="orgId" value={org.id} />
+        <input type="hidden" name="orgSlug" value={org.slug} />
+      </ActionForm>
+    );
+  }
 
   return (
     <main className="mx-auto max-w-2xl space-y-6 px-4 py-10">
@@ -65,29 +93,7 @@ export default async function BillingPage({
             )}
           </div>
 
-          {managed && billingOn ? (
-            isPro ? (
-              <ActionForm
-                action={openPortal}
-                submitLabel="Manage plan"
-                pendingLabel="Opening Stripe…"
-                className="inline-flex"
-              >
-                <input type="hidden" name="orgId" value={org.id} />
-                <input type="hidden" name="orgSlug" value={org.slug} />
-              </ActionForm>
-            ) : (
-              <ActionForm
-                action={startCheckout}
-                submitLabel="Upgrade to Pro"
-                pendingLabel="Opening Stripe…"
-                className="inline-flex"
-              >
-                <input type="hidden" name="orgId" value={org.id} />
-                <input type="hidden" name="orgSlug" value={org.slug} />
-              </ActionForm>
-            )
-          ) : null}
+          {planAction}
         </div>
       </section>
 
