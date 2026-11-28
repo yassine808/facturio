@@ -12,7 +12,7 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
  * (INSERT without RETURNING, Phase 5 lesson) is covered end to end.
  *
  * Needs NEXT_PUBLIC_SUPABASE_URL + SUPABASE_SECRET_KEY; without them the
- * spec skips instead of pretending to pass.
+ * spec fails loudly instead of pretending to pass.
  */
 
 const runId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;

@@ -55,7 +55,11 @@ export async function proxy(request: NextRequest) {
   // hash the token: the raw token never reaches the rate_limits table.
   if (path.startsWith("/share/") && path.length > "/share/".length) {
     try {
-      const token = path.slice("/share/".length).replace(/\/+$/, "");
+      // Strip trailing slashes with a loop: a /\/+$/ regex backtracks
+      // quadratically on long slash runs (Sonar S8786), and the token is
+      // caller-controlled input.
+      let token = path.slice("/share/".length);
+      while (token.endsWith("/")) token = token.slice(0, -1);
       const tokenHash = await hashShareToken(token);
       const ip = (request.headers.get("x-forwarded-for") ?? "unknown")
         .split(",")[0]!
