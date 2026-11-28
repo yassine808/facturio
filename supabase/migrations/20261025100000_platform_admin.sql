@@ -31,7 +31,7 @@ as $$
   )
 $$;
 
-revoke execute on function public.is_platform_admin() from public;
+revoke execute on function public.is_platform_admin() from anon, public;
 grant execute on function public.is_platform_admin() to authenticated;
 
 -- ---------------------------------------------------------------------
@@ -85,7 +85,7 @@ begin
 end;
 $$;
 
-revoke execute on function public.platform_overview() from public;
+revoke execute on function public.platform_overview() from anon, public;
 grant execute on function public.platform_overview() to authenticated;
 
 -- ---------------------------------------------------------------------

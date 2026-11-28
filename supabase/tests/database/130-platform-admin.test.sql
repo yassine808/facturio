@@ -94,6 +94,9 @@ select is(
   'the admin gets the recent-organization list'
 );
 
+select tests.clear_authentication();
+select tests.authenticate_as(current_setting('test.alice_email'));
+
 select throws_ok(
   $$ select public.platform_overview() $$,
   '42501',
@@ -102,13 +105,13 @@ select throws_ok(
 );
 
 select tests.clear_authentication();
-select tests.authenticate_as(current_setting('test.alice_email'));
+select tests.authenticate_as_anon();
 
 select throws_ok(
   $$ select public.platform_overview() $$,
   '42501',
-  'not a platform administrator',
-  'SECURITY: an org owner cannot read the platform overview'
+  null,
+  'SECURITY: anon cannot call the platform overview at all'
 );
 
 select tests.clear_authentication();
