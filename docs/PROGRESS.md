@@ -4,18 +4,19 @@ Status log for the multi-tenant invoice SaaS. Updated at the end of every sessio
 
 ## Status
 
-**Current phase:** Phase 7 — hardening & launch prep. The push blocker is cleared (the gh
-token now has `workflow`), Phase 5 is pushed, Phase 6 is pushed as PR #17, and Phase 7 is
-pushed as PR #18. Phase 7 now merges Phase 6 explicitly — the branch had been cut from
-`main` and was missing the admin code — so the release candidate contains both milestones.
-The local gate on the merged tree is green (lint 0, tsc 0, vitest 80/80, check:env OK,
-build OK, `pnpm audit --prod` clean on next 16.4.6).
+**Current phase:** Phase 7 shipped — `v1.0.0` is the release candidate. PRs #17 (Phase 6)
+and #18 (Phase 7) merged into `main`; `v0.6` tags the Phase 6 merge (`9a4ddb1`) and
+`v1.0.0` tags the release candidate. CI is green on both: 9/9 checks each, including
+migrations from scratch, pgTAP (233 assertions), production build and Playwright (6 e2e
+tests — smoke + axe + the new tenant journey). Local gate: lint 0, tsc 0, vitest 80/80,
+check:env OK, build OK, `pnpm audit --prod` clean.
 
-**Blocked:** the hosted Supabase project `qtjjqncxclngkpvigzee` no longer resolves in DNS
-(connection timeout, `DNS name does not exist`), so the hosted migration push, `/admin`
-verification and the hosted e2e run cannot happen until the project is restored or a new
-one is linked. Docker is still absent locally, so the new tenant e2e spec is verified by CI
-(local Supabase), not on this machine. Live email verification still waits on Resend.
+**Blocked (external):** the hosted Supabase project `qtjjqncxclngkpvigzee` no longer
+resolves in DNS (`DNS name does not exist`, TCP 443 times out), so the hosted migration
+push (010/011), `/admin` verification and a hosted demo run wait on a restore or a newly
+linked project. Docker is still absent locally, so the tenant e2e spec runs in CI (local
+Supabase), not on this machine. Live email verification waits on Resend; live billing on a
+Stripe test account; the Vercel production deploy needs a Vercel account/token.
 
 Hosted demo backend (when reachable): Supabase project `facturio`
 (`qtjjqncxclngkpvigzee`, West EU), 13 migrations pushed, `.env.local` wired (gitignored),
@@ -430,12 +431,28 @@ throws_ok|like)\(`), not by eye — plans drifted twice during file growth.
   types — wrap it (`new Uint8Array(pdf)`); and the `currency` row schema types as `string`,
   so the same `as Currency` cast the page uses applies in the PDF module too.
 
+## Key lessons from the v1.0.0 release
+
+- [CI] The pgTAP job exposed two real defects the local gate cannot run: `is_platform_admin`
+  was executable by `anon` because Supabase grants EXECUTE on every new function and the
+  migration only revoked it from `PUBLIC`; and the test asserted 42501 while still
+  authenticated as the admin. Fixed both (`from anon, public`; identity switch before the
+  assertion) and the matrix now proves anon is refused rather than silently `false`.
+- [E2E] The tenant journey ran for the first time in CI (local Supabase): admin-created
+  confirmed account → login → create org → client → invoice (2 × 125.50 + 20% = 301.20 MAD)
+  → send → share link → cookieless public page → PDF magic bytes → revoke → 404, plus
+  `/admin` 404 for the tenant owner. Run 46113754968: 6 passed.
+- [Release] PR #17 run 46113611428 green (9/9, 233 pgTAP assertions); PR #18 run
+  46113754968 green (9/9). Both merged through GitHub (`--merge`) so PR state stays
+  accurate; `main` is pushed and PR #10 closed as merged.
+- [Advisory] SonarCloud stays red on the remaining advisory findings: 21 PL/SQL
+  duplicated-literal warnings (18 in pgTAP tests, 3 in the already-applied share-links
+  migration), 2 cognitive-complexity scores (invoice page 17, proxy 18 — limit 15) and 1
+  nodemailer `createTransport` false positive. None is a CI check; they are recorded, not
+  silenced.
+
 ## Next
 
-- Watch CI on PR #17 (phase 6) and PR #18 (phase 7); fix real failures from the logs.
-  Then merge phase 6 → `main`, tag `v0.6`; merge phase 7 → `main`, tag `v1.0.0`, and split
-  the CHANGELOG `Unreleased` header into `[0.6.0]` and `[1.0.0]` at tag time.
-- Push `main` after the merges: PR #10 (phase 5) closes as merged and `v0.5` reaches origin.
 - Restore the hosted Supabase project (or create/link a new one). Then `supabase db push`
   for migrations 010/011, grant the demo account platform-admin (SQL in the README deploy
   section), and verify `/admin` renders for it and 404s for a plain member.
@@ -443,12 +460,15 @@ throws_ok|like)\(`), not by eye — plans drifted twice during file growth.
   `scripts/create-stripe-price.mjs`, then `stripe listen --forward-to localhost:3000/api/
 webhooks/stripe`, then one real checkout. Code + tests already complete without it.
 - Resend account before Phase 5 email goes live; Mailpit binary for the local dev inbox.
+- Vercel production deploy: link the repo, set the env vars from `.env.example`, deploy
+  `main`, then smoke-test `/api/health` and one tenant journey. Needs the user's Vercel
+  account/token.
 - Docker Desktop still not installed locally → DB/e2e verified in CI only. The tenant e2e
-  spec is written but its first real run is CI's local Supabase stack.
-- Sonar pgTAP findings (`plsql:S1192`, ~90 of 126) are accepted for now: see the lesson above.
-  Three `javascript:S4036` PATH warnings in dev-only scripts are also accepted — those
-  scripts intentionally invoke `npx supabase` from PATH and run on a developer machine, not
-  in production.
+  spec has now run in CI's local Supabase stack (6 passed).
+- Sonar pgTAP findings (`plsql:S1192`, 21 remaining) are accepted for now: see the lesson
+  above. Three `javascript:S4036` PATH warnings in dev-only scripts are also accepted —
+  those scripts intentionally invoke `npx supabase` from PATH and run on a developer
+  machine, not in production.
 
 ## Blockers
 
@@ -460,6 +480,8 @@ webhooks/stripe`, then one real checkout. Code + tests already complete without 
 - Mailpit binary (blocks the local dev-inbox demo; the SMTP transport is code-complete and
   points at `smtp://127.0.0.1:1025`) — user action.
 - Docker Desktop (blocks local `db:*` / e2e runs) — user action; CI covers both meanwhile.
+- Vercel account/token (blocks the production deploy; the runbook is in the README) —
+  user action.
 - Dependabot branches on origin (setup-node-7, upload-artifact-7, gitleaks-action-3,
   pnpm/action-setup-6, supabase/setup-cli-3, dev-deps-*) — noted, awaiting user decision.
 
@@ -531,3 +553,7 @@ webhooks/stripe`, then one real checkout. Code + tests already complete without 
 | 2026-10-25 | Rate-limit pruning rides on the next hit instead of cron                           | No new role/schedule to operate; failure is swallowed so housekeeping never 429s.     |
 | 2026-10-25 | Prod deploy documented in README, not executed                                     | User decision: agent writes the runbook, user runs the deploy.                        |
 | 2026-10-25 | Patch-level dep upgrades to clear advisories (next 16.4.3, nodemailer 10.2.1)      | Security pass; CI gate 5/9 (`pnpm audit --prod`) would have failed otherwise.         |
+| 2026-11-28 | Dependency bump to `next` 16.4.6 on both release branches                          | New advisories; `pnpm audit --prod` clean, and phase 6 needs the same bump to pass.   |
+| 2026-11-28 | Tenant e2e uses the Auth admin API with a CI-only service key                      | Local Supabase enables confirmations; a real signup dead-ends on an unread inbox.     |
+| 2026-11-28 | Merged PRs through GitHub (`--merge`), tagged `v0.6` and `v1.0.0` locally          | Keeps PR state accurate; `v0.6` = phase 6 merge, `v1.0.0` = release candidate.        |
+| 2026-11-28 | SonarCloud findings accepted as advisory, not a release gate                       | Remaining: SQL test literals, two complexity scores, one nodemailer false positive.   |

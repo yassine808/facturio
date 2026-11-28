@@ -7,8 +7,35 @@ All notable changes to Facturio. Format based on
 
 ## [Unreleased]
 
-Phase 6 (tag `v0.6`) and Phase 7 (tag `v1.0.0`) — merged and tagged in
-order; this section is split into version headers at tag time.
+## [1.0.0] — 2026-11-28
+
+### Added — Phase 7: hardening & launch prep
+
+- **`docs/DATA_MODEL.md`** — the PLAN §5 deliverable: every table, its
+  grants, its policies, the DB-enforced rules and the pgTAP file that
+  polices each one.
+- **ADR-0010** (lefthook) and **ADR-0011** (server-only secrets) — the
+  two decisions that were implemented but never filed.
+- **`CHANGELOG.md`** (this file) and production-deploy steps in the
+  README (documented, not executed).
+- Platform-admin bootstrap instructions (README).
+- **End-to-end tenant journey** (`e2e/tenant-flow.spec.ts`): a run-unique
+  confirmed account (Auth admin API, local-only service key in CI) signs
+  in, creates an organization, a client and an invoice, sends it, mints a
+  share link, opens the public page in a clean context, downloads the PDF
+  and revokes the link. This also covers the create-org
+  `INSERT`-without-`RETURNING` path that only a real authenticated write
+  reproduces.
+
+### Security
+
+- Release gate on the merged tree: 9/9 CI checks (migrations from
+  scratch, pgTAP, production build, Playwright + axe) and
+  `pnpm audit --prod` reports no known vulnerabilities.
+- Caller-controlled inputs no longer reach backtracking-prone regexes:
+  share-token padding and trailing-slash stripping use linear operations.
+
+## [0.6.0] — 2026-11-28
 
 ### Added — Phase 6: admin & observability
 
@@ -31,24 +58,6 @@ order; this section is split into version headers at tag time.
 - Rate-limit bucket pruning: stale rows are swept opportunistically by
   the next `rate_limit_hit` call — the ADR-0007 backlog item, no cron.
 
-### Added — Phase 7: hardening & launch prep
-
-- **`docs/DATA_MODEL.md`** — the PLAN §5 deliverable: every table, its
-  grants, its policies, the DB-enforced rules and the pgTAP file that
-  polices each one.
-- **ADR-0010** (lefthook) and **ADR-0011** (server-only secrets) — the
-  two decisions that were implemented but never filed.
-- **`CHANGELOG.md`** (this file) and production-deploy steps in the
-  README (documented, not executed).
-- Platform-admin bootstrap instructions (README).
-- **End-to-end tenant journey** (`e2e/tenant-flow.spec.ts`): a run-unique
-  confirmed account (Auth admin API, local-only service key in CI) signs
-  in, creates an organization, a client and an invoice, sends it, mints a
-  share link, opens the public page in a clean context, downloads the PDF
-  and revokes the link. This also covers the create-org
-  `INSERT`-without-`RETURNING` path that only a real authenticated write
-  reproduces.
-
 ### Security
 
 - Dependency audit: `next` 16.4.0 → 16.4.6 (RCEs in image optimization
@@ -56,6 +65,10 @@ order; this section is split into version headers at tag time.
   the later cache/cookie disclosure advisories) and `nodemailer` 10.1.0 →
   10.2.1 (three addressparser moderates). `pnpm audit` reports no known
   vulnerabilities, production or development.
+- Platform-admin RPCs revoke EXECUTE from `anon` explicitly: Supabase's
+  default privileges grant it on every new function, so revoking from
+  `PUBLIC` alone left an anonymous surface. The pgTAP matrix now asserts
+  the refusal instead of a silent `false`.
 - Full security pass over the Phase 6 surfaces: grants precede RLS (the
   update/delete revoke is explicit, not inherited), anon has no grant on
   the platform trail, and no new path can read across tenants.
@@ -122,9 +135,11 @@ order; this section is split into version headers at tag time.
 - `profiles` migration + RLS, 9-check GitHub Actions CI (lint, typecheck,
   vitest, check:env, audit, gitleaks, migrations + pgTAP, build, e2e).
 
-[Unreleased]: https://github.com/yassine808/facturio/compare/v0.5.0...HEAD
-[0.5.0]: https://github.com/yassine808/facturio/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/yassine808/facturio/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/yassine808/facturio/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/yassine808/facturio/compare/v0.1.0...v0.2.0
-[0.1.0]: https://github.com/yassine808/facturio/releases/tag/v0.1.0
+[Unreleased]: https://github.com/yassine808/facturio/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/yassine808/facturio/compare/v0.6...v1.0.0
+[0.6.0]: https://github.com/yassine808/facturio/compare/v0.5...v0.6
+[0.5.0]: https://github.com/yassine808/facturio/compare/v0.4...v0.5
+[0.4.0]: https://github.com/yassine808/facturio/compare/v0.3...v0.4
+[0.3.0]: https://github.com/yassine808/facturio/compare/v0.2...v0.3
+[0.2.0]: https://github.com/yassine808/facturio/compare/v0.1...v0.2
+[0.1.0]: https://github.com/yassine808/facturio/releases/tag/v0.1
