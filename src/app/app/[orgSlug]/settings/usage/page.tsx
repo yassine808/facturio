@@ -9,6 +9,13 @@ import {
 import { getOrgBySlug, getUserRole } from "@/features/orgs/queries";
 import { createClient } from "@/lib/supabase/server";
 
+/** One hint per plan state; a helper keeps the JSX free of nested ternaries. */
+function clientLimitHint(isPro: boolean, atLimit: boolean): string {
+  if (atLimit) return "Free limit reached — archive a client or upgrade to Pro.";
+  if (isPro) return "unlimited on Pro";
+  return `Free plan allows ${FREE_ACTIVE_CLIENT_LIMIT} active clients`;
+}
+
 /**
  * Usage page (PLAN milestone 6): every meter the plan touches, in one
  * place. Like billing it reads only RLS-scoped rows, so the numbers are
@@ -42,6 +49,7 @@ export default async function UsagePage({
 
   const isPro = subscription?.plan === "pro";
   const atLimit = !isPro && activeClients >= FREE_ACTIVE_CLIENT_LIMIT;
+  const limitHint = clientLimitHint(isPro, atLimit);
 
   const meters = [
     {
@@ -49,11 +57,7 @@ export default async function UsagePage({
       value: isPro
         ? `${activeClients}`
         : `${activeClients} of ${FREE_ACTIVE_CLIENT_LIMIT}`,
-      hint: atLimit
-        ? "Free limit reached — archive a client or upgrade to Pro."
-        : isPro
-          ? "unlimited on Pro"
-          : `Free plan allows ${FREE_ACTIVE_CLIENT_LIMIT} active clients`,
+      hint: limitHint,
       tone: atLimit,
     },
     { label: "Members", value: String(usage.members), hint: "people in this organization" },

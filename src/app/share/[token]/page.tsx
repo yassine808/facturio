@@ -20,9 +20,9 @@ export const metadata = {
 
 export default async function ShareInvoicePage({
   params,
-}: {
+}: Readonly<{
   params: Promise<{ token: string }>;
-}) {
+}>) {
   const { token } = await params;
   const shared = await getSharedInvoice(token);
   if (!shared) notFound();

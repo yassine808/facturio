@@ -13,11 +13,11 @@ export function EmailInvoiceForm({
   orgSlug,
   invoiceId,
   to,
-}: {
+}: Readonly<{
   orgSlug: string;
   invoiceId: string;
   to: string;
-}) {
+}>) {
   return (
     <ActionForm
       action={sendInvoiceByEmail}

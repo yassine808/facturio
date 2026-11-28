@@ -22,10 +22,14 @@ const orgName = `E2E Studio ${runId}`;
 const clientName = `E2E Client ${runId}`;
 const invoiceLine = `Brand identity ${runId}`;
 
-function serviceClient(): SupabaseClient | null {
+function serviceClient(): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
-  if (!url || !key) return null;
+  if (!url || !key) {
+    throw new Error(
+      "tenant journey needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY",
+    );
+  }
   return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
@@ -39,10 +43,7 @@ test.describe("tenant journey", () => {
   test.describe.configure({ mode: "serial" });
   test.setTimeout(120_000);
 
-  test.skip(!admin, "needs NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SECRET_KEY");
-
   test.beforeAll(async () => {
-    if (!admin) return;
     const { data, error } = await admin.auth.admin.createUser({
       email,
       password,
@@ -53,7 +54,6 @@ test.describe("tenant journey", () => {
   });
 
   test.afterAll(async () => {
-    if (!admin) return;
     // Best-effort cleanup so a hosted run leaves no demo rows behind. A
     // failure here must not turn a green journey red.
     try {
